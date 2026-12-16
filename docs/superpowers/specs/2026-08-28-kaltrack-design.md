@@ -83,7 +83,7 @@ su Groq, e sono configurabili in un solo punto (`src/ai/config.ts`).
 ### 3.1 Punto di partenza
 
 Copia di `react-native-expo-template` (RN 0.83, Expo 55, React 19, New Architecture),
-piu' componenti e pattern estratti da `ZCC-omnia-marine` (progetto Dieffetech gia'
+piu' componenti e pattern estratti da un'app di crew management (progetto Dieffetech gia'
 local-first).
 
 ### 3.2 Cosa si tiene dal template
@@ -107,7 +107,7 @@ local-first).
 - Dipendenze non usate: `expo-router`, `expo-web-browser`, `expo-glass-effect`,
   `expo-symbols`
 
-### 3.4 Cosa si porta da Omnia Marine
+### 3.4 Cosa si porta dall'app di crew management
 
 **Layer DB**
 - `db/sqliteAdapter.ts`: l'interfaccia `LocalDatabase` che astrae il driver. Qui viene
@@ -116,7 +116,7 @@ local-first).
   Android cifra gia' lo storage dell'app e op-sqlite complica la build.
 - `db/index.ts`: singleton `getDb()` e PRAGMA di connessione (WAL, `synchronous NORMAL`,
   `temp_store MEMORY`) impostate una sola volta all'apertura, fuori da transazione.
-- **Divergenza**: Omnia genera lo schema da `entities.ts` con tutte colonne TEXT perche'
+- **Divergenza**: quell'app genera lo schema da `entities.ts` con tutte colonne TEXT perche'
   rispecchia un ERP. KalTrack usa **migrazioni numerate** con `PRAGMA user_version`,
   tipi reali e vincoli.
 - Pattern `db/queries.ts`: funzioni tipizzate che ritornano row types, mai SQL nelle
@@ -132,7 +132,7 @@ local-first).
 - `useOnlineStatus`: usato per sapere se l'AI e' disponibile e comunicarlo invece di far
   fallire la richiesta. Aggiunge `expo-network`.
 
-**UI** - `components/omnia/` rinominati in `components/kal/`: `Card`, `SearchBar`,
+**UI** - i componenti condivisi rinominati in `components/kal/`: `Card`, `SearchBar`,
 `Filters`, `GradientHeader`, `ScreenBackground`, `Avatar`, `Primitives`
 (`SectionLabel`, `EmptyState`, `IconTile`, `Chip`, `StatTiles`), `TrafficDot`
 (riusato per lo stato rispetto all'obiettivo: sotto / in range / sopra),
@@ -142,7 +142,7 @@ local-first).
 `src/domain/` con logica pura testata, `services/errorReport.ts`, `deploy.sh`,
 `scripts/serve-apk.sh`.
 
-**Cosa NON si porta**: sync engine, parser Omnia, `entities.ts` spec-driven, SQLCipher e
+**Cosa NON si porta**: sync engine, parser dell'ERP, `entities.ts` spec-driven, SQLCipher e
 `encryptionKey.ts`, authStore/profileStore multi-istanza, pdf/print/blob-util.
 
 ### 3.5 Dipendenze aggiunte
@@ -433,7 +433,7 @@ screenshot di verifica, commit.
 **Fase 1 - Nutrizione manuale (app usabile ogni giorno)**
 1. Setup progetto: copia template, pulizia, dipendenze, struttura cartelle, primo commit
 2. Layer DB: adapter, migrazioni, query tipizzate, test
-3. Design system: componenti da Omnia, tema, navigazione a 4 tab
+3. Design system: componenti dall'app di crew management, tema, navigazione a 4 tab
 4. Alimenti: seed, CRUD prodotti, ricerca, preferiti
 5. Ricette: CRUD, ingredienti annidati, calcolo nutrizionale derivato, foto
 6. Diario: pasti, tipi di pasto custom, righe, snapshot macro

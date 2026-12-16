@@ -100,7 +100,7 @@ adb logcat -d -s ReactNativeJS:V | tail -50
 - `date.ts` - date ISO, offset, settimane.
 - I rispettivi `*.test.ts` accanto.
 
-**UI condivisa** (`src/components/kal/`) - portata da Omnia Marine, adattata.
+**UI condivisa** (`src/components/kal/`) - portata dall'app di crew management, adattata.
 
 **Feature** (`src/containers/<feature>/`) - `diary/`, `foods/`, `recipes/`, `profile/`, `tracking/`.
 
@@ -923,7 +923,7 @@ git commit -m "Add the local SQLite layer with numbered migrations
 Introduces the database foundation for the local-first design.
 
 The LocalDatabase interface abstracts the driver, following the pattern
-proven in ZCC-omnia-marine: the app fills it with expo-sqlite while the
+proven in a crew management app: the app fills it with expo-sqlite while the
 tests fill it with better-sqlite3 in memory, so migrations and queries
 are covered by real SQL assertions running on Node rather than mocks.
 Swapping in an encrypted driver later touches only sqliteAdapter.ts.
@@ -1567,14 +1567,14 @@ day."
   - da `@/src/components/kal`: `Card`, `SectionLabel`, `EmptyState`, `IconTile`, `Chip`, `StatTiles`, `SearchBar`, `GradientHeader`, `HeaderCircleButton`, `ScreenBackground`, `Avatar`, `TrafficDot`, `FilterChipGroup`, `FilterButton`, `PickerField`, `DateRangeField`
   - `theme.colors.macro` = `{ protein, carbs, fat }`
 
-- [ ] **Step 1: Portare i componenti da Omnia Marine**
+- [ ] **Step 1: Portare i componenti dall'app di crew management**
 
 ```bash
 mkdir -p src/components/kal
-cp ~/Desktop/Dieffetech/ZCC-omnia-marine/src/components/omnia/{Card,Primitives,SearchBar,GradientHeader,ScreenBackground,Avatar,TrafficDot,Filters,index}.tsx src/components/kal/ 2>/dev/null
+cp <crew-app>/src/components/<shared>/{Card,Primitives,SearchBar,GradientHeader,ScreenBackground,Avatar,TrafficDot,Filters,index}.tsx src/components/kal/ 2>/dev/null
 mv src/components/kal/index.tsx src/components/kal/index.ts
-cp ~/Desktop/Dieffetech/ZCC-omnia-marine/src/components/{SwipeTabView,ExitConfirm,toastConfig}.tsx src/components/
-cp ~/Desktop/Dieffetech/ZCC-omnia-marine/src/hooks/{useFocusData,useAppNav,useOnlineStatus}.ts src/hooks/
+cp <crew-app>/src/components/{SwipeTabView,ExitConfirm,toastConfig}.tsx src/components/
+cp <crew-app>/src/hooks/{useFocusData,useAppNav,useOnlineStatus}.ts src/hooks/
 ```
 
 `SyncStatusBar.tsx` **non** va copiato: non esiste sync.
@@ -1582,12 +1582,12 @@ cp ~/Desktop/Dieffetech/ZCC-omnia-marine/src/hooks/{useFocusData,useAppNav,useOn
 - [ ] **Step 2: Adattare gli import dei file copiati**
 
 In ogni file copiato:
-- sostituire `@/src/components/omnia` con `@/src/components/kal`
+- sostituire `@/src/components/<shared>` con `@/src/components/kal`
 - rimuovere il re-export di `SyncStatusBar` da `index.ts`
 - in `useFocusData.ts` rimuovere l'import e la chiamata a `useLookupsStore.getState().load()`: qui non esistono lookup, il loader parte diretto
 - in `useOnlineStatus.ts` rimuovere l'import di `useAuthStore` e il ramo `isDemo`: il poll di fallback serviva solo al simulatore iOS in demo, qui basta il listener nativo più il re-check al foreground
 - in `useAppNav.ts` sostituire l'interfaccia `NavParams` con le rotte di KalTrack (vedi Step 5)
-- rimuovere da `Filters.tsx` e `Card.tsx` qualsiasi riferimento a tipi di dominio Omnia; se un componente è troppo legato a Omnia per essere ripulito in pochi minuti, **non portarlo**: si riscrive quando serve
+- rimuovere da `Filters.tsx` e `Card.tsx` qualsiasi riferimento ai tipi di dominio dell'app di origine; se un componente è troppo legato a quel dominio per essere ripulito in pochi minuti, **non portarlo**: si riscrive quando serve
 
 - [ ] **Step 3: Aggiornare la palette in `src/styles.ts`**
 
@@ -1712,7 +1712,7 @@ Verificare su ogni immagine: il titolo corretto al centro, la tab bar con quattr
 git add -A
 git commit -m "Add the KalTrack design system and four-tab navigation
 
-Ports the UI primitives and data hooks proven in ZCC-omnia-marine and
+Ports the UI primitives and data hooks proven in a crew management app and
 adapts them to a project with no backend.
 
 Components moved to src/components/kal: Card, the Primitives set
@@ -1725,7 +1725,7 @@ TrafficDot is reused to show how the day sits against its target
 Hooks: useFocusData loads from the local database on screen focus,
 showing the spinner only on first load and refreshing in the background
 on re-focus, which is the right shape for an app that never waits on the
-network; its hook into the Omnia lookups store was removed. useAppNav
+network; its hook into that app's lookups store was removed. useAppNav
 centralises the single cast React Navigation's static API requires.
 useOnlineStatus lost the demo-only polling branch.
 

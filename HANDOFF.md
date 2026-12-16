@@ -343,7 +343,7 @@ Fuori dal piano, negli stessi due giorni:
   sei, e senza un numero fisso il foglio cambiava altezza scorrendo i mesi.
 - **L'APK si costruisce e si installa senza Android Studio**
   (`scripts/build-apk.sh` + `scripts/serve-apk.sh`), modellati su
-  ZCC-omnia-marine. Solo Android: per iOS servirebbero le API key di App Store
+  quelli dell'app di crew management. Solo Android: per iOS servirebbero le API key di App Store
   Connect, che qui non ci sono.
 - **L'icona non e' piu' quella di Expo**: una K bianca con un punto verde su
   fondo quasi nero, rigenerabile con `scripts/genera-icone.py`.
