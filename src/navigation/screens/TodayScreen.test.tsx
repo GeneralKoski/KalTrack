@@ -1,5 +1,7 @@
+import type { PhotoEstimate } from "@/src/ai/estimateFromPhoto";
 import type { EstimateRow } from "@/src/domain/photoEstimate";
 import type { Nutrients } from "@/src/domain/nutrition";
+import type { DiaryPick } from "@/src/containers/diary/AddEntrySheet";
 import { TodayScreen } from "@/src/navigation/screens/TodayScreen";
 import React from "react";
 import { AppState, TouchableOpacity } from "react-native";
@@ -219,10 +221,18 @@ jest.mock("@/src/containers/assistant/AssistantButton", () => ({
   SCREEN_FAB_SIZE: 56,
 }));
 
+const mockAddEntrySheetProps = jest.fn();
 jest.mock("@/src/containers/diary/AddEntrySheet", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const ReactLib = require("react");
-  return { AddEntrySheet: ReactLib.forwardRef(() => null) };
+  return {
+    AddEntrySheet: ReactLib.forwardRef(
+      (props: Record<string, unknown>, _ref: unknown) => {
+        mockAddEntrySheetProps(props);
+        return null;
+      },
+    ),
+  };
 });
 jest.mock("@/src/containers/diary/CalorieRing", () => ({
   CalorieRing: () => null,
@@ -309,7 +319,35 @@ jest.mock("@/src/db/queries/diary", () => ({
     mockUpdateFreeEntry(entryId, args),
 }));
 
+/*
+ * La stima da foto: si finge la galleria e l'archivio permanente, e si
+ * osserva se TodayScreen chiama davvero `estimateFromPhoto` e ne passa il
+ * risultato al foglio.
+ */
+const mockEstimateFromPhoto = jest.fn(
+  async (_input: { uri: string }): Promise<PhotoEstimate> => photoEstimate,
+);
+jest.mock("@/src/ai/estimateFromPhoto", () => ({
+  estimateFromPhoto: (input: { uri: string }) => mockEstimateFromPhoto(input),
+}));
+
+jest.mock("expo-image-picker", () => ({
+  requestCameraPermissionsAsync: jest.fn(async () => ({ granted: true })),
+  launchCameraAsync: jest.fn(async () => ({ canceled: true, assets: null })),
+  launchImageLibraryAsync: jest.fn(async () => ({
+    canceled: false,
+    assets: [{ uri: "file:///cache/pranzo.jpg" }],
+  })),
+}));
+
+jest.mock("@/src/services/photoStorage", () => ({
+  discardPhoto: jest.fn(async () => undefined),
+  persistPhoto: jest.fn(async () => "file:///photos/meal-pranzo.jpg"),
+}));
+
 beforeEach(() => {
+  mockAddEntrySheetProps.mockClear();
+  mockEstimateFromPhoto.mockClear();
   mockDayHeaderProps.mockClear();
   mockFreeEntrySheetProps.mockClear();
   mockPhotoEstimateSheetProps.mockClear();
@@ -344,6 +382,22 @@ const emptyNutrients: Nutrients = {
   saturatedFat: 2,
   fiber: 3,
   salt: 1,
+};
+
+const photoEstimate: PhotoEstimate = {
+  items: [
+    {
+      label: "Cotoletta",
+      quantityG: 150,
+      nutrientsForPortion: emptyNutrients,
+      per100: emptyNutrients,
+      confidence: 0.7,
+      isEstimated: true,
+      resolved: null,
+    },
+  ],
+  totalNutrients: emptyNutrients,
+  caveat: "",
 };
 
 /**
@@ -502,6 +556,48 @@ describe("TodayScreen, il bivio di onEditEntry", () => {
     };
     expect(freeProps.isOpen).toBe(false);
     expect(freeProps.editing).toBeNull();
+
+    act(() => {
+      renderer.unmount();
+    });
+  });
+});
+
+/*
+ * `estimateFromPhoto` ha la sua suite come funzione pura, ma per sei
+ * settimane nessuno schermo la chiamava (CLAUDE.md § Le vie per aggiungere al
+ * diario): questo pin sta sul punto di chiamata, non sulla funzione.
+ */
+describe("TodayScreen, la stima da foto", () => {
+  it("scegliere una foto chiama estimateFromPhoto e apre il foglio con quel che ha restituito", async () => {
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(<TodayScreen />);
+      await flush();
+    });
+
+    const sheetProps = mockAddEntrySheetProps.mock.calls.at(-1)?.[0] as {
+      onPick: (picked: DiaryPick) => void;
+    };
+    await act(async () => {
+      sheetProps.onPick({ kind: "photo", source: "library" });
+      await flush();
+      await flush();
+    });
+
+    expect(mockEstimateFromPhoto).toHaveBeenCalledTimes(1);
+    expect(mockEstimateFromPhoto).toHaveBeenCalledWith({
+      uri: "file:///photos/meal-pranzo.jpg",
+    });
+
+    const photoProps = mockPhotoEstimateSheetProps.mock.calls.at(-1)?.[0] as {
+      isOpen: boolean;
+      loading: boolean;
+      estimate: PhotoEstimate | null;
+    };
+    expect(photoProps.isOpen).toBe(true);
+    expect(photoProps.loading).toBe(false);
+    expect(photoProps.estimate).toBe(photoEstimate);
 
     act(() => {
       renderer.unmount();

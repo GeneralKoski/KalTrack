@@ -199,3 +199,38 @@ describe("RoutinesScreen, il commit del trascinamento", () => {
     });
   });
 });
+
+describe("RoutinesScreen, l'altezza dello slot", () => {
+  it("prende la riga più alta, non la prima", () => {
+    let renderer!: ReactTestRenderer;
+    act(() => {
+      renderer = create(<RoutinesScreen />);
+    });
+
+    const measured = renderer.root
+      .findAllByType(View)
+      .filter((v) => typeof v.props.onLayout === "function");
+    expect(measured.length).toBe(2);
+    act(() => {
+      (measured[0].props as { onLayout: (e: unknown) => void }).onLayout({
+        nativeEvent: { layout: { height: 60 } },
+      });
+      (measured[1].props as { onLayout: (e: unknown) => void }).onLayout({
+        nativeEvent: { layout: { height: 72 } },
+      });
+    });
+
+    const container = renderer.root
+      .findAllByType(View)
+      .find(
+        (v) =>
+          (v.props.style as { height?: number } | undefined)?.height !==
+          undefined,
+      );
+    expect((container?.props.style as { height: number }).height).toBe(144);
+
+    act(() => {
+      renderer.unmount();
+    });
+  });
+});

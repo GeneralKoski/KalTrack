@@ -47,11 +47,13 @@ interface RoutineEntry {
 
 interface DraggableRoutineProps {
   entry: RoutineEntry;
+  index: number;
   last: boolean;
   positions: SharedValue<Record<string, number>>;
   itemHeight: SharedValue<number>;
   count: number;
   onDragStateChange: (dragging: boolean) => void;
+  onMeasure: (id: string, height: number) => void;
   onCommit: (order: Record<string, number>) => void;
   onPress: () => void;
   onActivate: () => void;
@@ -65,11 +67,13 @@ interface DraggableRoutineProps {
  */
 function DraggableRoutine({
   entry,
+  index,
   last,
   positions,
   itemHeight,
   count,
   onDragStateChange,
+  onMeasure,
   onCommit,
   onPress,
   onActivate,
@@ -77,17 +81,22 @@ function DraggableRoutine({
 }: DraggableRoutineProps) {
   const { colors, isDark } = useAppTheme();
   const id = entry.routine.id;
+  // Una scheda appena aggiunta non è ancora in `positions`: parte dal suo
+  // indice, o entrerebbe dall'alto attraversando le altre.
   const translateY = useSharedValue(
-    (positions.value[id] ?? 0) * itemHeight.value,
+    (positions.value[id] ?? index) * itemHeight.value,
   );
   const isDragging = useSharedValue(false);
   const startY = useSharedValue(0);
   const [dragging, setDragging] = useState(false);
 
   useAnimatedReaction(
-    () => (positions.value[id] ?? 0) * itemHeight.value,
+    () => {
+      const slot = positions.value[id];
+      return slot === undefined ? null : slot * itemHeight.value;
+    },
     (target, previous) => {
-      if (isDragging.value) return;
+      if (target === null || isDragging.value) return;
       if (previous === null || previous === undefined) {
         translateY.value = target;
         return;
@@ -175,6 +184,10 @@ function DraggableRoutine({
       di premere il bottone.
     */
     <Animated.View
+      onLayout={(e) => {
+        // In mano la riga perde il separatore: la sua altezza non fa testo.
+        if (!dragging) onMeasure(id, e.nativeEvent.layout.height);
+      }}
       style={[
         styles.dragItem,
         dragging && [
@@ -237,6 +250,11 @@ export function RoutinesScreen() {
   const [rowHeight, setRowHeight] = useState<number | null>(null);
   const positions = useSharedValue<Record<string, number>>({});
   const itemHeight = useSharedValue(0);
+  const heightsRef = useRef<Record<string, number>>({});
+
+  // `items` si riempie in un effetto, un render dopo i dati: fino ad allora
+  // si disegnano i dati, o il primo fotogramma direbbe "nessuna scheda".
+  const shown = items.length === 0 && data ? data : items;
 
   useEffect(() => {
     if (data) {
@@ -253,11 +271,26 @@ export function RoutinesScreen() {
     positions.value = next;
   }, [items, positions]);
 
+  /*
+    Lo slot è alto quanto la riga PIÙ ALTA, e si rimisura a ogni layout: la
+    scheda attiva porta un badge, e un testo ingrandito dalle impostazioni
+    cambia tutte le righe. Con lo slot preso dalla sola riga 0 le righe di
+    altezza diversa si accavallavano a metà trascinamento. Sotto il pixel non
+    si ridisegna niente: il separatore della riga in fondo è un capello.
+  */
   const measureRow = useCallback(
-    (height: number) => {
+    (id: string, height: number) => {
       if (height <= 0) return;
-      itemHeight.value = height;
-      setRowHeight(height);
+      heightsRef.current[id] = height;
+      const live = new Set(itemsRef.current.map((item) => item.routine.id));
+      const tallest = Math.max(
+        ...Object.entries(heightsRef.current)
+          .filter(([key]) => live.size === 0 || live.has(key))
+          .map(([, value]) => value),
+      );
+      if (Math.abs(tallest - itemHeight.value) < 1) return;
+      itemHeight.value = tallest;
+      setRowHeight(tallest);
     },
     [itemHeight],
   );
@@ -352,7 +385,7 @@ export function RoutinesScreen() {
               { paddingBottom: insets.bottom + theme.spacing.lg },
             ]}
           >
-            {items.length === 0 ? (
+            {shown.length === 0 ? (
               <EmptyState
                 message={t("gym.no_routines_hint")}
                 icon={<ClipboardList size={40} color={colors.textFaint} />}
@@ -360,7 +393,7 @@ export function RoutinesScreen() {
             ) : (
               <>
                 {/* Con una scheda sola non c'e' niente da riordinare. */}
-                {items.length > 1 ? (
+                {shown.length > 1 ? (
                   <Text style={[styles.hint, { color: colors.textMuted }]}>
                     {t("gym.reorder_hint")}
                   </Text>
@@ -369,13 +402,11 @@ export function RoutinesScreen() {
                 {rowHeight === null ? (
                   /* Primo giro: le righe stanno nel flusso il tempo di
                      misurarne una, poi passano tutte in assoluto. */
-                  items.map((item, index) => (
+                  shown.map((item, index) => (
                     <View
                       key={item.routine.id}
-                      onLayout={
-                        index === 0
-                          ? (e) => measureRow(e.nativeEvent.layout.height)
-                          : undefined
+                      onLayout={(e) =>
+                        measureRow(item.routine.id, e.nativeEvent.layout.height)
                       }
                     >
                       <RoutineListItem
@@ -387,7 +418,7 @@ export function RoutinesScreen() {
                         onActivate={() => onActivate(item.routine.id)}
                         onDelete={() => setPendingDelete(item.routine)}
                       />
-                      {index < items.length - 1 ? (
+                      {index < shown.length - 1 ? (
                         <View
                           style={[
                             styles.separator,
@@ -398,16 +429,18 @@ export function RoutinesScreen() {
                     </View>
                   ))
                 ) : (
-                  <View style={{ height: items.length * rowHeight }}>
-                    {items.map((item, index) => (
+                  <View style={{ height: shown.length * rowHeight }}>
+                    {shown.map((item, index) => (
                       <DraggableRoutine
                         key={item.routine.id}
                         entry={item}
-                        last={index === items.length - 1}
+                        index={index}
+                        last={index === shown.length - 1}
                         positions={positions}
                         itemHeight={itemHeight}
-                        count={items.length}
+                        count={shown.length}
                         onDragStateChange={setDragging}
+                        onMeasure={measureRow}
                         onCommit={handleCommit}
                         onPress={() =>
                           navigate("RoutineForm", { id: item.routine.id })
