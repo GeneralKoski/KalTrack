@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Models\Exercise;
 use App\Models\Food;
 use App\Models\User;
@@ -65,7 +64,6 @@ class AdminController extends Controller
                     'displayName' => $u->display_name ?? $u->name,
                     'email' => $u->email,
                     'isAdmin' => $u->is_admin,
-                    'aiEnabled' => $u->ai_enabled,
                     'createdAt' => $u->created_at?->toIso8601String(),
                     'submitted' => $u->submitted_exercises + $u->submitted_foods,
                     'published' => $u->published_exercises + $u->published_foods,
@@ -143,30 +141,6 @@ class AdminController extends Controller
         }
 
         return response()->json(['email' => $user->email]);
-    }
-
-    /**
-     * L'interruttore dell'AI.
-     *
-     * E' UN CARTELLO E NON UNA SERRATURA finche' le chiamate a Gemini partono
-     * dal telefono con la chiave nel bundle: spegnerlo nasconde il microfono
-     * e nient'altro. Serve gia' a regalare l'AI a chi si vuole, e diventa un
-     * diritto vero quando le chiamate passeranno da qui - `TODO.md` sez. 3.1.
-     */
-    public function updateUser(UpdateUserRequest $request, User $user): JsonResponse
-    {
-        $dati = $request->safe()->all();
-
-        if (array_key_exists('aiEnabled', $dati)) {
-            $user->ai_enabled = $dati['aiEnabled'];
-            $user->save();
-        }
-
-        return response()->json([
-            'id' => $user->id,
-            'handle' => $user->handle,
-            'aiEnabled' => $user->ai_enabled,
-        ]);
     }
 
     /**

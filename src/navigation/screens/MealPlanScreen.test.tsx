@@ -9,21 +9,6 @@ jest.mock("@/src/hooks/useAppNav", () => ({
   useAppNav: () => ({ navigate: mockNavigate, goBack: mockGoBack }),
 }));
 
-let mockAccountState = {
-  token: null as string | null,
-  aiEnabled: null as boolean | null,
-  isHydrated: true,
-};
-jest.mock("@/src/stores/accountStore", () => ({
-  useAccountStore: (
-    selector: (state: {
-      token: string | null;
-      aiEnabled: boolean | null;
-      isHydrated: boolean;
-    }) => unknown,
-  ) => selector(mockAccountState),
-}));
-
 jest.mock("@react-navigation/native", () => {
   // jest issa jest.mock in cima al file: la fabbrica non puo' leggere il
   // modulo React importato sotto, e deve richiederselo da se'.
@@ -97,7 +82,6 @@ beforeEach(() => {
   mockNavigate.mockClear();
   mockGoBack.mockClear();
   mockGenerateMealPlanModalProps.mockClear();
-  mockAccountState = { token: null, aiEnabled: null, isHydrated: true };
 });
 
 const flush = async () => {
@@ -107,14 +91,7 @@ const flush = async () => {
 };
 
 describe("MealPlanScreen, il pulsante 'genera piano con IA'", () => {
-  /**
-   * Ottavo punto d'ingresso trovato dall'audit (non da un grep sul nome):
-   * senza il pin, l'intero modale - "genera piano con IA", una chiamata
-   * Gemini vera che scrive righe nel piano - potrebbe tornare ungated senza
-   * che nessun test se ne accorga, come e' gia' successo due volte al grep.
-   */
-  it("senza diritto AI naviga ai piani e non apre il modale", async () => {
-    mockAccountState = { token: null, aiEnabled: null, isHydrated: true };
+  it("senza account il pulsante apre il modale", async () => {
 
     let renderer!: ReactTestRenderer;
     await act(async () => {
@@ -127,30 +104,6 @@ describe("MealPlanScreen, il pulsante 'genera piano con IA'", () => {
       sparkles.props.onPress();
     });
 
-    expect(mockNavigate).toHaveBeenCalledWith("Plans");
-    const lastCall = mockGenerateMealPlanModalProps.mock.calls.at(-1)?.[0];
-    expect(lastCall?.isOpen).toBe(false);
-
-    act(() => {
-      renderer.unmount();
-    });
-  });
-
-  it("con diritto AI apre il modale, senza navigare", async () => {
-    mockAccountState = { token: "t", aiEnabled: true, isHydrated: true };
-
-    let renderer!: ReactTestRenderer;
-    await act(async () => {
-      renderer = create(<MealPlanScreen />);
-      await flush();
-    });
-
-    const [, sparkles] = renderer.root.findAllByType(TouchableOpacity);
-    act(() => {
-      sparkles.props.onPress();
-    });
-
-    expect(mockNavigate).not.toHaveBeenCalledWith("Plans");
     const lastCall = mockGenerateMealPlanModalProps.mock.calls.at(-1)?.[0];
     expect(lastCall?.isOpen).toBe(true);
 

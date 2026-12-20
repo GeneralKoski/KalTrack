@@ -16,7 +16,6 @@ import { getTargetsFor } from "@/src/db/queries/settings";
 import { getSteps } from "@/src/db/queries/tracking";
 import { listRoutines } from "@/src/db/queries/workouts";
 import { todayIso } from "@/src/domain/date";
-import { useAiGate } from "@/src/hooks/useAiGate";
 import { useTranslation } from "@/src/hooks/useTranslation";
 import { checkAchievements } from "@/src/services/achievements";
 import { useAssistantLaunch } from "@/src/services/assistantLaunch";
@@ -58,7 +57,6 @@ export const AssistantButton: React.FC<AssistantButtonProps> = ({
 }) => {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
-  const gate = useAiGate();
   const [open, setOpen] = useState(false);
   const launchRequests = useAssistantLaunch();
   const referenceDate = useDayContextStore((s) => s.referenceDate);
@@ -81,32 +79,16 @@ export const AssistantButton: React.FC<AssistantButtonProps> = ({
   const startListeningRef = useRef(session.startListening);
   startListeningRef.current = session.startListening;
   const servedLaunch = useRef(0);
-  // Stesso motivo del ref sopra: `gate` cambia identita' a ogni render (legge
-  // lo store), e metterlo fra le dipendenze farebbe rigirare l'effetto a ogni
-  // render invece che alla sola comparsa di una richiesta nuova.
-  const gateRef = useRef(gate);
-  gateRef.current = gate;
 
   /*
    * Aperto da fuori (la scorciatoia sull'icona dell'app, `kaltrack://assistente`):
    * chi arriva da lì ha già in testa la frase da dire, quindi si parte ad
-   * ascoltare subito - MA e' la stessa porta del tocco sul microfono, e deve
-   * chiedere lo stesso diritto. Senza questo gate un utente senza diritto AI
-   * vedeva il microfono mandarlo ai piani e la scorciatoia dell'icona aprire
-   * comunque l'ascolto: due porte sulla stessa stanza, una delle due aperta.
+   * ascoltare subito.
    */
   useEffect(() => {
     if (launchRequests === 0 || launchRequests === servedLaunch.current) return;
-    // Segnata DOPO che il cancello ha deciso, non prima: `aiAvailable` ora
-    // risolve "non ancora idratato" in favore dell'utente, quindi la
-    // richiesta e' sempre servita davvero - ma se un giorno il cancello
-    // dovesse rimandare la decisione, segnarla prima l'avrebbe consumata
-    // senza che fosse successo niente, e nessun nuovo tocco l'avrebbe
-    // rimessa in coda.
-    gateRef.current(() => {
-      setOpen(true);
-      void startListeningRef.current();
-    });
+    setOpen(true);
+    void startListeningRef.current();
     servedLaunch.current = launchRequests;
   }, [launchRequests]);
 
@@ -215,7 +197,7 @@ export const AssistantButton: React.FC<AssistantButtonProps> = ({
       <TouchableOpacity
         style={styles.button}
         activeOpacity={0.6}
-        onPress={() => gate(() => setOpen(true))}
+        onPress={() => setOpen(true)}
         accessibilityLabel={t("assistant.open")}
         accessibilityRole="button"
       >

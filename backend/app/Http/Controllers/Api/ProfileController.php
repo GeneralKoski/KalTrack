@@ -23,13 +23,6 @@ class ProfileController extends Controller
             'bio' => $user->bio,
             'email' => $user->email,
             'isAdmin' => $user->is_admin,
-            /*
-             * L'app lo legge per non montare `AssistantButton` a interruttore
-             * spento. E' un cartello e non una serratura finche' le chiamate
-             * AI partono dal telefono: vedi la migrazione che ha creato la
-             * colonna.
-             */
-            'aiEnabled' => $user->ai_enabled,
             'shares' => [
                 'calories' => $user->share_calories,
                 'steps' => $user->share_steps,

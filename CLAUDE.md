@@ -1836,24 +1836,14 @@ consumo e non ci sarebbe stata una quota da scavalcare. Il rilascio è stato
 abbandonato il 20 dicembre 2026, e la chiave unica resta. Con lei sono spariti `aiKeyStore`, il campo
 in Impostazioni e la pagina che lo conteneva.
 
-**Dal 9 settembre 2026 l'app legge `users.ai_enabled`, ed e' un cartello e non
-una serratura** - la stessa distinzione di sopra, letta al contrario. Il
-pannello puo' spegnere l'AI per un utente (`GET /api/me` la manda gia' dalla
-Fase 1 del gestionale), e ogni punto d'ingresso resta **visibile e toccabile
-come sempre**: senza il diritto il tocco naviga alla pagina dei piani
-(`useAiGate`/`useAiScreenGate`, `src/hooks/useAiGate.ts`) invece di eseguire
-l'azione. Senza account l'AI e' spenta - stesso cartello, stesso motivo.
-Questo NON e' un controllo di accesso: la chiave Gemini sta nel bundle e l'app
-la chiama diretta, quindi si aggira ripacchettizzando l'APK. Era la
-preparazione a un rilascio a pagamento che non ci sarà più (§ Cos'è KalTrack):
-il cancello è rimasto nel codice, e se toglierlo è una decisione aperta in
-`TODO.md` § 3.
-
-L'ultimo valore noto di `aiEnabled` si persiste in `LOCAL_ONLY_SETTINGS`
-(`accountStore.ts`), perche' `profile` non e' persistito e offline sarebbe
-`null`: senza quel valore un utente con diritto, in palestra senza campo,
-vedrebbe negata un'AI che il pannello gli ha acceso - il difetto esatto che la regola
-local-first di questo repo esiste per impedire.
+**L'AI non ha un cancello.** Dal 9 settembre al 20 dicembre 2026 c'è stato:
+`users.ai_enabled` con l'interruttore nel pannello, la pagina dei piani, e
+l'AI spenta senza account. Era la preparazione al rilascio a pagamento, ed è
+stato tolto insieme a lui: oggi l'AI si usa senza account, e serve solo la
+chiave. Ne resta una traccia voluta, la chiave `ai.enabled` fra le local-only
+di `src/services/syncMarkers.ts`: nessuno la scrive più, ma i telefoni che
+l'hanno scritta ce l'hanno ancora in `settings`, e togliendola dall'elenco
+partirebbe verso il server al primo giro.
 
 ### La quota, che e' il vincolo vero
 

@@ -8,12 +8,11 @@ import {
     Modal,
     Segmented,
     Space,
-    Switch,
     Table,
     Tag,
     Typography,
 } from 'antd';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@admin/api/client';
 import { messageOf } from '@admin/api/errors';
 import { applicaErroriServer } from '@admin/api/formErrors';
@@ -45,23 +44,11 @@ export const UsersPage = (): React.ReactElement => {
     const [via, setVia] = useState<Via>('mail');
     const [inCorso, setInCorso] = useState(false);
     const [form] = Form.useForm<Valori>();
-    const client = useQueryClient();
     const { message } = App.useApp();
 
     const { data, isPending, error } = useQuery({
         queryKey: ['users'],
         queryFn: () => apiFetch<Risposta>('/api/admin/users').then((r) => r.users),
-    });
-
-    const interruttore = useMutation({
-        mutationFn: ({ id, acceso }: { id: number; acceso: boolean }) =>
-            apiFetch(`/api/admin/users/${id}`, { method: 'PATCH', body: { aiEnabled: acceso } }),
-        onSuccess: async () => {
-            await client.invalidateQueries({ queryKey: ['users'] });
-        },
-        onError: (error: unknown) => {
-            message.error(messageOf(error));
-        },
     });
 
     const chiudi = (): void => {
@@ -130,14 +117,6 @@ export const UsersPage = (): React.ReactElement => {
         <>
             <PageHeader titolo="Utenti" sottotitolo="Gli iscritti e cosa hanno proposto." />
 
-            <Alert
-                type="info"
-                showIcon
-                style={{ marginBottom: 16 }}
-                title="L'interruttore IA è un cartello, non una serratura."
-                description="Finche' le chiamate a Gemini partono dal telefono con la chiave nel bundle, spegnerlo nasconde il microfono e nient'altro. Serve a regalare l'AI a chi si vuole; diventa un diritto vero quando le chiamate passeranno da qui."
-            />
-
             <Table<UserRow>
                 rowKey="id"
                 loading={isPending}
@@ -174,20 +153,6 @@ export const UsersPage = (): React.ReactElement => {
                          * altro.
                          */
                         render: (_, riga) => `${riga.published} su ${riga.submitted}`,
-                    },
-                    {
-                        title: 'IA',
-                        dataIndex: 'aiEnabled',
-                        width: 80,
-                        render: (acceso: boolean, riga) => (
-                            <Switch
-                                checked={acceso}
-                                loading={interruttore.isPending && interruttore.variables?.id === riga.id}
-                                onChange={(prossimo) =>
-                                    interruttore.mutate({ id: riga.id, acceso: prossimo })
-                                }
-                            />
-                        ),
                     },
                     {
                         title: '',

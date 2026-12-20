@@ -78,21 +78,6 @@ jest.mock("@/src/ai/rankAlternatives", () => ({
     mockRankAlternatives(...(args as [])),
 }));
 
-let mockAccountState = {
-  token: null as string | null,
-  aiEnabled: null as boolean | null,
-  isHydrated: true,
-};
-jest.mock("@/src/stores/accountStore", () => ({
-  useAccountStore: (
-    selector: (state: {
-      token: string | null;
-      aiEnabled: boolean | null;
-      isHydrated: boolean;
-    }) => unknown,
-  ) => selector(mockAccountState),
-}));
-
 const exercise = {
   id: "ex-1",
   name: "Panca piana bilanciere",
@@ -183,7 +168,6 @@ beforeEach(() => {
   mockRankAlternatives.mockClear();
   mockGetRoutineDay.mockClear();
   mockStartSession.mockClear();
-  mockAccountState = { token: null, aiEnabled: null, isHydrated: true };
 });
 
 const flush = async () => {
@@ -194,53 +178,7 @@ const flush = async () => {
 };
 
 describe("SessionScreen, il riordino AI di 'proponi alternativa'", () => {
-  /**
-   * Important 4 del review round 2: il fix round precedente ha tolto il gate
-   * dall'INTERO pulsante (che apre lo sheet con l'elenco locale per
-   * chiunque) e lo ha messo SOLO sul riordino AI passato come `rank`. Niente
-   * lo teneva: ne' M9 (rank sempre passato) ne' M10 (gate rimesso
-   * sull'intero pulsante) facevano fallire un test.
-   */
-  it("senza diritto AI il tocco apre lo sheet locale: nessun rank, nessuna navigazione", async () => {
-    mockAccountState = { token: null, aiEnabled: null, isHydrated: true };
-
-    let renderer!: ReactTestRenderer;
-    await act(async () => {
-      renderer = create(<SessionScreen />);
-      await flush();
-    });
-
-    // L'unico `accessibilityRole="button"` senza etichetta è il pulsante
-    // "proponi alternativa": il chevron ha la sua.
-    const button = renderer.root.find(
-      (n) =>
-        n.props.accessibilityRole === "button" &&
-        n.props.accessibilityLabel === undefined,
-    );
-    await act(async () => {
-      button.props.onPress();
-      await flush();
-    });
-
-    const lastCall = mockAlternativesSheetProps.mock.calls.at(-1)?.[0];
-    // Il pulsante deve aver aperto DAVVERO lo sheet (M10: senza questo, un
-    // gate rimesso sul tocco lo terrebbe chiuso senza che nessuna asserzione
-    // se ne accorga).
-    expect(lastCall?.exercise).toEqual(
-      expect.objectContaining({ id: "ex-1" }),
-    );
-    // E l'AI non deve essere entrata (M9): senza diritto, `rank` non arriva.
-    expect(lastCall?.rank).toBeUndefined();
-    expect(mockRankAlternatives).not.toHaveBeenCalled();
-    expect(mockNavigate).not.toHaveBeenCalledWith("Plans");
-
-    act(() => {
-      renderer.unmount();
-    });
-  });
-
-  it("con diritto AI il tocco apre lo sheet e passa il riordino", async () => {
-    mockAccountState = { token: "t", aiEnabled: true, isHydrated: true };
+  it("senza account il tocco apre lo sheet e passa il riordino AI", async () => {
 
     let renderer!: ReactTestRenderer;
     await act(async () => {
@@ -263,7 +201,6 @@ describe("SessionScreen, il riordino AI di 'proponi alternativa'", () => {
       expect.objectContaining({ id: "ex-1" }),
     );
     expect(typeof lastCall?.rank).toBe("function");
-    expect(mockNavigate).not.toHaveBeenCalledWith("Plans");
 
     act(() => {
       renderer.unmount();

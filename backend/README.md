@@ -464,7 +464,6 @@ e' amministratore prende 403, chi non ha un account 401.
 | Metodo | Percorso | Cosa fa |
 |---|---|---|
 | GET | `/api/admin/users` | L'elenco, con quante proposte ciascuno ha fatto e quante pubblicate |
-| PATCH | `/api/admin/users/{id}` | Accende o spegne l'AI per un utente |
 | POST | `/api/admin/users/{id}/password` | Assegna una password a mano. Da usare quando la mail non e' raggiungibile |
 | POST | `/api/admin/users/{id}/password/link` | Manda il collegamento di recupero all'indirizzo **della riga**, non a uno passato |
 | GET | `/api/admin/stats` | I numeri della dashboard: in attesa, pubblicati, cosa manca |

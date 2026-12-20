@@ -82,13 +82,14 @@ delle app di Anthropic, e non permettono di usarlo come motore di un'app
 propria. Claude inoltre non accetta audio, quindi la trascrizione andrebbe
 fatta comunque altrove.
 
-- [ ] **Decidere se togliere il cancello a pagamento rimasto nel codice.** È
-      stato costruito il 9 settembre 2026 per il rilascio: la pagina dei piani
-      (`Plans`), `useAiGate`/`useAiScreenGate` in 9 punti d'ingresso,
-      `users.ai_enabled` con l'interruttore nel pannello, e **l'AI spenta
-      senza account**. Per un uso personale con l'account acceso non dà
-      fastidio; per un'eventuale versione open source sì, perché obbliga chi
-      compila l'app ad avere anche il backend per usare l'AI.
+- [x] ~~**Togliere il cancello a pagamento rimasto nel codice.**~~ Fatto il
+      20 dicembre 2026: via la pagina dei piani (`Plans`),
+      `useAiGate`/`useAiScreenGate` dai 9 punti d'ingresso, `aiEnabled`
+      dall'app e `users.ai_enabled` dal server (migrazione di rimozione,
+      rotta `PATCH /api/admin/users/{id}` e interruttore del pannello).
+      L'AI ora si usa senza account. **La migrazione va deployata**: finché
+      il server non la applica, `/api/me` manda ancora un campo che l'app
+      ignora, senza danni.
 - [ ] **Se si va in open source**, prima di rendere pubblico il repository:
       una licenza, un README che spieghi come compilarla con la propria
       chiave Gemini e il proprio backend (o senza), e un controllo della
@@ -238,7 +239,7 @@ id parlanti; `POST /api/exercises` e `/api/foods` che creano `pending` invece
 di pubblicare subito; gli endpoint `/api/catalog/*` per il pull incrementale
 lato app e `/api/admin/*` dietro `EnsureAdmin` per la coda di revisione, il
 CRUD di esercizi/alimenti/tassonomie/utenti e le statistiche;
-`users.ai_enabled`; il login di sessione del pannello (`POST /admin/login`),
+`users.ai_enabled` (tolto il 20 dicembre 2026); il login di sessione del pannello (`POST /admin/login`),
 separato da quello a token dell'app. Dettagli in `backend/README.md`
 § L'eccezione dichiarata.
 
@@ -299,9 +300,8 @@ pezzo del contratto che non ha ancora parlato con un server vero.
       tocco naviga alla pagina dei piani invece di eseguire l'azione
       (`useAiGate`/`useAiScreenGate`, `src/hooks/useAiGate.ts`). **E' un
       cartello, non una serratura** - la chiave Gemini sta nel bundle e l'app
-      chiama Gemini diretta, quindi si aggira ripacchettizzando l'APK. Era
-      pensato per il rilascio a pagamento, che non ci sarà: se toglierlo è
-      una decisione aperta in § 3. Vedi `CLAUDE.md` § AI.
+      chiama Gemini diretta, quindi si aggira ripacchettizzando l'APK. Tolto
+      il 20 dicembre 2026 insieme al rilascio a pagamento (§ 3).
 
 ### 5.4 Un avviso di deploy che morde una volta sola
 

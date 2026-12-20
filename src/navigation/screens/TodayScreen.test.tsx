@@ -9,16 +9,6 @@ jest.mock("@/src/hooks/useAppNav", () => ({
   useAppNav: () => ({ navigate: jest.fn(), goBack: jest.fn() }),
 }));
 
-jest.mock("@/src/stores/accountStore", () => ({
-  useAccountStore: (
-    selector: (state: {
-      token: string | null;
-      aiEnabled: boolean | null;
-      isHydrated: boolean;
-    }) => unknown,
-  ) => selector({ token: null, aiEnabled: null, isHydrated: true }),
-}));
-
 jest.mock("@react-navigation/native", () => {
   // jest issa jest.mock in cima al file: la fabbrica non puo' leggere il
   // modulo React importato sotto, e deve richiederselo da se'.

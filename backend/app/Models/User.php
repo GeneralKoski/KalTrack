@@ -28,7 +28,6 @@ use Laravel\Sanctum\HasApiTokens;
     'share_workouts',
     'share_gym',
     'is_admin',
-    'ai_enabled',
 ])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
@@ -47,7 +46,6 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_admin' => 'boolean',
-            'ai_enabled' => 'boolean',
             'share_calories' => 'boolean',
             'share_steps' => 'boolean',
             'share_weight' => 'boolean',

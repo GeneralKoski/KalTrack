@@ -15,21 +15,6 @@ jest.mock("@/src/hooks/useAppNav", () => ({
   }),
 }));
 
-let mockAccountState = {
-  token: null as string | null,
-  aiEnabled: null as boolean | null,
-  isHydrated: true,
-};
-jest.mock("@/src/stores/accountStore", () => ({
-  useAccountStore: (
-    selector: (state: {
-      token: string | null;
-      aiEnabled: boolean | null;
-      isHydrated: boolean;
-    }) => unknown,
-  ) => selector(mockAccountState),
-}));
-
 jest.mock("@react-navigation/native", () => ({
   useFocusEffect: () => undefined,
 }));
@@ -39,7 +24,7 @@ jest.mock("@react-navigation/native", () => ({
  * transform di Jest non copre (stesso genere di problema di
  * `alert-dialog` in DfAlert, vedi SessionScreen.test.tsx). Il barrel `kal`
  * porta invece la catena reanimated/gorhom. Nessuno dei due c'entra con
- * quel che si verifica qui - se lo schermo si sostituisce con Plans.
+ * quel che si verifica qui - se la schermata resta al suo posto.
  */
 jest.mock("@/src/components/form/DfSelect", () => ({
   DfSelect: () => null,
@@ -59,37 +44,10 @@ beforeEach(() => {
   mockPopTo.mockClear();
   mockGoBack.mockClear();
   mockReplace.mockClear();
-  mockAccountState = { token: null, aiEnabled: null, isHydrated: true };
 });
 
-describe("GenerateRoutineScreen, il cancello all'ingresso", () => {
-  /**
-   * `RoutineFormScreen` gia' gated il tocco che porta qui, ma questa
-   * schermata ha anche `linking.path: "schede/genera"`: un deep link diretto
-   * la raggiunge scavalcando quel banner - la stessa porta seconda gia'
-   * chiusa per `kaltrack://assistente`. Il gate qui e' all'INGRESSO della
-   * schermata, non del bottone.
-   */
-  it("senza diritto AI sostituisce la schermata con Plans", async () => {
-    mockAccountState = { token: null, aiEnabled: null, isHydrated: true };
-
-    let renderer!: ReactTestRenderer;
-    await act(async () => {
-      renderer = create(<GenerateRoutineScreen />);
-      await Promise.resolve();
-    });
-
-    expect(mockReplace).toHaveBeenCalledWith("Plans");
-    // Non disegna il proprio contenuto nel frattempo.
-    expect(renderer.toJSON()).toBeNull();
-
-    act(() => {
-      renderer.unmount();
-    });
-  });
-
-  it("con diritto AI non sostituisce niente", async () => {
-    mockAccountState = { token: "t", aiEnabled: true, isHydrated: true };
+describe("GenerateRoutineScreen, l'ingresso", () => {
+  it("senza account la schermata resta (anche da deep link)", async () => {
 
     let renderer!: ReactTestRenderer;
     await act(async () => {

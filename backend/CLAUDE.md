@@ -20,8 +20,8 @@ senza rete e senza account. Il server tiene una copia.
 
 ```bash
 php artisan serve            # sviluppo
-php artisan test             # 278 test
-php artisan migrate          # 21 migrazioni
+php artisan test             # 287 test
+php artisan migrate          # 22 migrazioni
 ```
 
 Il database di sviluppo e di produzione e' **SQLite**. In produzione sta in WAL

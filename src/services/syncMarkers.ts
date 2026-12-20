@@ -1,5 +1,4 @@
 import { getDb } from "@/src/db/index";
-import { getSetting, setSetting } from "@/src/db/queries/settings";
 import { logger } from "@/src/utils/logger";
 
 /**
@@ -35,13 +34,11 @@ export const CATALOG_FOODS_CURSOR = "catalog.foods_cursor";
 export const CATALOG_PULLED_AT = "catalog.pulled_at";
 
 /**
- * L'ULTIMO VALORE NOTO di `users.ai_enabled`, non la verita' del momento.
- *
- * `accountStore.profile` non e' persistito - solo il token sta in SecureStore
- * - quindi offline il profilo e' `null` e con lui sparirebbe anche il diritto
- * di chi paga, proprio in palestra dove il segnale manca. Questo segnaposto
- * tiene l'ultima risposta di `/api/me`, cosi' `aiAvailable()` ha qualcosa da
- * leggere anche senza rete.
+ * Chiave ritirata il 20 dicembre 2026, insieme al cancello AI a pagamento: era
+ * la cache di `users.ai_enabled`. Nessuno la scrive piu', ma i telefoni che
+ * l'hanno scritta ce l'hanno ancora in `settings`, e togliendola dagli elenchi
+ * local-only partirebbe verso il server al primo giro. Resta qui solo per
+ * questo.
  */
 export const AI_ENABLED = "ai.enabled";
 
@@ -64,15 +61,7 @@ const FORGOTTEN_ON_RESTORE = [
    */
   CURSOR_KEY,
   PUSHED_KEY,
-  /*
-   * `ai.enabled` e' la cache di un fatto di cui il SERVER e' l'autorita' PER
-   * QUELL'ACCOUNT. Il backup di A ripristinato sul telefono di B lo portava
-   * con se': se A era `ai_enabled = false`, a B - che ha diritto - i punti
-   * d'ingresso AI portavano alla pagina dei piani fino al primo `/api/me`
-   * riuscito. E' la stessa forma del difetto corretto in `signOut`, un
-   * livello piu' fuori, e la risposta e' la stessa: "non lo so" e' in favore
-   * dell'utente.
-   */
+  /* Ritirata: vedi `AI_ENABLED`. Un backup vecchio la riporta, e va tolta. */
   AI_ENABLED,
 ] as const;
 
@@ -109,9 +98,8 @@ const KEPT_ON_RESTORE = [
  * soprattutto il cursore di un telefono sarebbe finito sull'altro, che
  * avrebbe saltato tutte le righe arrivate prima di quel punto senza averle
  * mai ricevute. I tre del catalogo fanno lo stesso danno su un elenco che il
- * server pubblica per tutti; `ai.enabled` rimbalzerebbe fra due copie che
- * non decidono niente, perche' l'autorita' e' `users.ai_enabled` su
- * `/api/me`.
+ * server pubblica per tutti; `ai.enabled` e' ritirata ma resta per non far
+ * partire le righe che i telefoni hanno gia' scritto.
  *
  * Due chiavi che sembrano di qui e NON ci sono, entrambe apposta:
  * `plan_applied:<data>` dice che il piano di quel giorno e' gia' diventato
@@ -195,48 +183,3 @@ const dimentica = async (chiavi: string[]): Promise<void> => {
     chiavi,
   );
 };
-
-/**
- * L'ultimo `aiEnabled` visto da `/api/me`, o `null` se non si sa ancora.
- *
- * Non lancia mai: la legge `aiAvailable()` per decidere se mostrare un
- * comando o la pagina dei piani, e un errore di lettura non deve spegnere
- * quel comando a chi ha diritto - deve solo farlo ragionare con l'ultimo
- * valore che ha, cioe' "non lo so".
- */
-export async function readAiEnabled(): Promise<boolean | null> {
-  try {
-    const stored = await getSetting(AI_ENABLED);
-    if (stored === null) return null;
-    return stored === "1";
-  } catch (error) {
-    logger.warn("[ai] lettura del diritto salvato fallita", error);
-    return null;
-  }
-}
-
-/**
- * Scrive l'ultima risposta del server. Va chiamata a ogni `/api/me` riuscito.
- *
- * Scrive SOLO un booleano esplicito. `apiRequest` non valida la forma della
- * risposta (e' un confine di sistema - un APK piu' vecchio o piu' nuovo del
- * backend, o una risposta a cui il campo manca, arrivano qui uguali): un
- * valore che non e' `true` ne' `false` non deve diventare un "false"
- * persistito, o "non lo so ancora" collasserebbe in "no" per sempre, fino al
- * prossimo `/api/me` riuscito. Il segnaposto resta com'era.
- */
-export async function writeAiEnabled(value: boolean): Promise<void> {
-  if (typeof value !== "boolean") return;
-  await setSetting(AI_ENABLED, value ? "1" : "0");
-}
-
-/**
- * Dimentica l'ultimo valore noto. Va chiamata da `signOut`: il valore
- * appartiene all'account che sta uscendo, e lasciarlo scritto giudicherebbe
- * il prossimo utente su un fatto che non e' il suo se il suo primo `/api/me`
- * fallisse prima di poterlo sovrascrivere.
- */
-export async function clearAiEnabled(): Promise<void> {
-  const db = await getDb();
-  await db.runAsync("DELETE FROM settings WHERE key = ?", [AI_ENABLED]);
-}

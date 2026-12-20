@@ -163,30 +163,6 @@ class AdminTest extends TestCase
         $this->getJson('/api/admin/users')->assertUnauthorized();
     }
 
-    public function test_il_profilo_dice_se_l_ai_e_attiva(): void
-    {
-        $user = User::factory()->create();
-        // La factory non rilegge la colonna dopo l'insert: Eloquent scrive solo la
-        // primary key, e senza un refresh() la variabile $user contiene solo i campi
-        // espliciti della factory. Il resto rimane nullo nel modello, anche se il
-        // database ha i default. L'istanza in memoria è quella che actingAs passa al
-        // controller, quindi senza questo refresh l'asserzione verificherebbe un
-        // default inventato dal test, non quello scritto dalla migrazione.
-        $user->refresh();
-
-        $this->actingAs($user)
-            ->getJson('/api/me')
-            ->assertOk()
-            ->assertJsonPath('aiEnabled', true);
-
-        $user->update(['ai_enabled' => false]);
-
-        $this->actingAs($user)
-            ->getJson('/api/me')
-            ->assertOk()
-            ->assertJsonPath('aiEnabled', false);
-    }
-
     public function test_l_elenco_utenti_conta_le_proposte(): void
     {
         $admin = User::factory()->create(['is_admin' => true, 'handle' => 'martin']);
@@ -208,46 +184,6 @@ class AdminTest extends TestCase
         // si riconosce chi propone spazzatura senza doverle riaprire tutte.
         $this->assertSame(2, $riga['submitted']);
         $this->assertSame(1, $riga['published']);
-        $this->assertTrue($riga['aiEnabled']);
-    }
-
-    public function test_si_spegne_e_si_riaccende_l_ai_a_qualcuno(): void
-    {
-        $admin = User::factory()->create(['is_admin' => true]);
-        $anna = User::factory()->create();
-
-        $this->actingAs($admin)
-            ->patchJson("/api/admin/users/{$anna->id}", ['aiEnabled' => false])
-            ->assertOk();
-
-        $this->assertFalse($anna->fresh()->ai_enabled);
-
-        $this->actingAs($admin)
-            ->patchJson("/api/admin/users/{$anna->id}", ['aiEnabled' => true])
-            ->assertOk();
-
-        $this->assertTrue($anna->fresh()->ai_enabled);
-    }
-
-    public function test_l_interruttore_ai_non_tocca_altro(): void
-    {
-        $admin = User::factory()->create(['is_admin' => true]);
-        $anna = User::factory()->create(['is_admin' => false, 'handle' => 'anna']);
-
-        // Il corpo di questa PATCH accetta un campo solo: promuovere qualcuno
-        // ad amministratore non e' fra le cose che il gestionale fa, e un
-        // `fill()` generoso lo renderebbe possibile per sbaglio.
-        $this->actingAs($admin)
-            ->patchJson("/api/admin/users/{$anna->id}", [
-                'aiEnabled' => false,
-                'isAdmin' => true,
-                'handle' => 'rubato',
-            ])
-            ->assertOk();
-
-        $anna->refresh();
-        $this->assertFalse($anna->is_admin);
-        $this->assertSame('anna', $anna->handle);
     }
 
     public function test_le_statistiche_dicono_cosa_manca(): void

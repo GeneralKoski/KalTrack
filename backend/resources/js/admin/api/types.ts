@@ -94,7 +94,6 @@ export interface UserRow {
     displayName: string;
     email: string;
     isAdmin: boolean;
-    aiEnabled: boolean;
     createdAt: string | null;
     submitted: number;
     published: number;

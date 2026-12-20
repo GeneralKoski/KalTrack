@@ -4,26 +4,6 @@ import React from "react";
 import { TouchableOpacity } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-const mockNavigate = jest.fn();
-jest.mock("@/src/hooks/useAppNav", () => ({
-  useAppNav: () => ({ navigate: mockNavigate }),
-}));
-
-let mockAccountState = {
-  token: null as string | null,
-  aiEnabled: null as boolean | null,
-  isHydrated: true,
-};
-jest.mock("@/src/stores/accountStore", () => ({
-  useAccountStore: (
-    selector: (state: {
-      token: string | null;
-      aiEnabled: boolean | null;
-      isHydrated: boolean;
-    }) => unknown,
-  ) => selector(mockAccountState),
-}));
-
 jest.mock("@react-navigation/native", () => {
   // jest issa jest.mock in cima al file: la fabbrica non puo' leggere il
   // modulo React importato sotto, e deve richiederselo da se'.
@@ -75,9 +55,7 @@ jest.mock("@/src/components/kal", () => ({
 }));
 
 beforeEach(() => {
-  mockNavigate.mockClear();
   mockWeeklyReview.mockClear();
-  mockAccountState = { token: null, aiEnabled: null, isHydrated: true };
 });
 
 const flush = async () => {
@@ -87,35 +65,7 @@ const flush = async () => {
 };
 
 describe("WeeklyCoachCard, il pulsante del commento", () => {
-  /**
-   * Le statistiche sono locali e restano SEMPRE visibili (non pinnato qui:
-   * gia' cosi' prima di questo task). Solo il commento e' AI, ed e' l'unico
-   * elemento gated - il nono punto d'ingresso trovato dall'audit.
-   */
-  it("senza diritto AI naviga ai piani e non chiama weeklyReview", async () => {
-    mockAccountState = { token: null, aiEnabled: null, isHydrated: true };
-
-    let renderer!: ReactTestRenderer;
-    await act(async () => {
-      renderer = create(<WeeklyCoachCard />);
-      await flush();
-    });
-
-    const button = renderer.root.findByType(TouchableOpacity);
-    act(() => {
-      button.props.onPress();
-    });
-
-    expect(mockNavigate).toHaveBeenCalledWith("Plans");
-    expect(mockWeeklyReview).not.toHaveBeenCalled();
-
-    act(() => {
-      renderer.unmount();
-    });
-  });
-
-  it("con diritto AI chiama weeklyReview, senza navigare", async () => {
-    mockAccountState = { token: "t", aiEnabled: true, isHydrated: true };
+  it("senza account il pulsante chiama comunque weeklyReview", async () => {
 
     let renderer!: ReactTestRenderer;
     await act(async () => {
@@ -129,7 +79,6 @@ describe("WeeklyCoachCard, il pulsante del commento", () => {
       await flush();
     });
 
-    expect(mockNavigate).not.toHaveBeenCalled();
     expect(mockWeeklyReview).toHaveBeenCalledTimes(1);
 
     act(() => {
