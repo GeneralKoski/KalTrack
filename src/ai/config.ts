@@ -93,8 +93,11 @@ export const aiLanguage = (): string => i18n.locale.split("-")[0];
  * dell'app (§ Lingua in `CLAUDE.md`), e un nome inventato nel prompt varrebbe
  * meno di nessun nome.
  */
-export const promptLanguage = (): string =>
-  LANGUAGE_NAMES[aiLanguage()] ?? "English";
+export const promptLanguage = (): string => languageName(aiLanguage());
+
+/** Il nome inglese di un codice ISO, con lo stesso ripiego di `promptLanguage`. */
+export const languageName = (code: string): string =>
+  LANGUAGE_NAMES[code] ?? "English";
 
 /** Oltre questo tempo una richiesta si considera persa (90s per consentire OCR vision e reasoning). */
 export const AI_TIMEOUT_MS = 90_000;

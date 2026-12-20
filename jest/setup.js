@@ -29,6 +29,16 @@ jest.mock("expo-localization", () => ({
 }));
 
 /**
+ * L'OCR del telefono è un modulo nativo: sotto Jest non esiste e il solo
+ * import fa fallire la suite. Di base non legge niente; i test che lo
+ * esercitano lo rimockano per conto loro.
+ */
+jest.mock("expo-text-extractor", () => ({
+  isSupported: true,
+  extractTextFromImage: jest.fn(async () => []),
+}));
+
+/**
  * Nell'app vera `translationStore` si carica prestissimo (ogni schermata usa
  * `useTranslation`) e porta `i18n.locale` sulla lingua rilevata prima che
  * qualunque cosa chiami `i18n.t()`. Un test che importa un modulo isolato

@@ -77,7 +77,7 @@ Rules, in order of importance:
 
 Respond with JSON only.`;
 
-const NUTRIENT_KEYS: (keyof Nutrients)[] = [
+export const NUTRIENT_KEYS: (keyof Nutrients)[] = [
   "kcal",
   "protein",
   "carbs",

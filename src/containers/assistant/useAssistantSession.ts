@@ -1,4 +1,8 @@
-import { runAssistant, type AssistantContext } from "@/src/ai/assistant";
+import {
+  runAssistant,
+  runQuickAssistant,
+  type AssistantContext,
+} from "@/src/ai/assistant";
 import { hasAiKey } from "@/src/ai/config";
 import {
   MissingApiKeyError,
@@ -9,7 +13,7 @@ import { speak, stopSpeaking } from "@/src/ai/speak";
 import type { ToolIntent } from "@/src/ai/tools/types";
 import { transcribeVoice } from "@/src/ai/transcribe";
 import { useOnlineStatus } from "@/src/hooks/useOnlineStatus";
-import { useVoiceRecording } from "@/src/hooks/useVoiceRecording";
+import { useVoiceCapture } from "@/src/hooks/useVoiceCapture";
 import { useAssistantStore } from "@/src/stores/assistantStore";
 import { logger } from "@/src/utils/logger";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -61,7 +65,7 @@ export interface AssistantSession {
 export function useAssistantSession(
   buildContext: () => AssistantContext,
 ): AssistantSession {
-  const recording = useVoiceRecording();
+  const recording = useVoiceCapture();
   const online = useOnlineStatus();
   const voiceReplyEnabled = useAssistantStore((s) => s.voiceReplyEnabled);
 
@@ -123,16 +127,15 @@ export function useAssistantSession(
 
   const startListening = useCallback(async () => {
     reset();
-    // I due controlli che non richiedono di sprecare una registrazione.
-    if (!hasAiKey()) return fail("no-key");
-    if (!online) return fail("offline");
-
+    // Nessun controllo di chiave e rete qui: il telefono trascrive da solo, e
+    // "8000 passi" detto a voce si registra anche offline e senza chiave,
+    // come succede già scrivendolo. Servono solo se si arriva a Gemini.
     setPhase("listening");
     // Se il microfono non parte - permesso negato, registratore occupato - va
     // detto: senza questo la schermata restava in ascolto per sempre di
     // qualcosa che non stava registrando.
     if (!(await recording.start())) return fail("permission");
-  }, [fail, online, recording, reset]);
+  }, [fail, recording, reset]);
 
   /**
    * Toglie un intento dalla lista di quelli in attesa, eseguito o scartato.
@@ -160,22 +163,34 @@ export function useAssistantSession(
     const turn = ++turnRef.current;
     const stale = () => turnRef.current !== turn;
 
-    const uri = await recording.stop();
+    const captured = await recording.stop();
     if (stale()) return;
-    if (!uri) return fail("permission");
+    if (!captured) return fail("permission");
 
     setPhase("transcribing");
     try {
-      const heard = await transcribeVoice(uri);
+      if (captured.source !== "device") {
+        if (!hasAiKey()) return fail("no-key");
+        if (!online) return fail("offline");
+      }
+      // Gemini solo quando il telefono non ha trascritto: è una richiesta in
+      // meno sulla quota giornaliera per ogni frase che il telefono capisce.
+      const heard =
+        captured.source === "device"
+          ? captured.text
+          : await transcribeVoice(captured.uri);
       if (stale()) return;
       if (!heard || heard.trim() === "") return fail("no-speech");
       setTranscript(heard);
 
       setPhase("thinking");
-      const result = await runAssistant({
-        transcript: heard,
-        context: contextRef.current(),
-      });
+      const turnArgs = { transcript: heard, context: contextRef.current() };
+      const quick = await runQuickAssistant(turnArgs);
+      if (!quick) {
+        if (!hasAiKey()) return fail("no-key");
+        if (!online) return fail("offline");
+      }
+      const result = quick ?? (await runAssistant(turnArgs));
       if (stale()) return;
 
       setReply(result.reply);
@@ -199,34 +214,36 @@ export function useAssistantSession(
       logger.error("[assistant] ciclo fallito", error);
       fail("failed");
     }
-  }, [fail, recording, voiceReplyEnabled]);
+  }, [fail, online, recording, voiceReplyEnabled]);
 
   const submitText = useCallback(
     async (text: string) => {
       const trimmed = text.trim();
       if (!trimmed) return;
 
-      turnRef.current++;
+      const turn = ++turnRef.current;
+      const stale = () => turnRef.current !== turn;
       await recording.cancel();
       stopSpeaking();
       setFailure(null);
 
-      if (!hasAiKey()) return fail("no-key");
-      if (!online) return fail("offline");
-
-      const turn = turnRef.current;
-      const stale = () => turnRef.current !== turn;
-
-      setTranscript(trimmed);
-      setPhase("thinking");
-      setPending([]);
-      setExecuted([]);
-
       try {
-        const result = await runAssistant({
-          transcript: trimmed,
-          context: contextRef.current(),
-        });
+        const turnArgs = { transcript: trimmed, context: contextRef.current() };
+        // Prima dei controlli su chiave e rete: una frase che non chiama il
+        // modello funziona anche senza, come il resto dell'app.
+        const quick = await runQuickAssistant(turnArgs);
+        if (stale()) return;
+        if (!quick) {
+          if (!hasAiKey()) return fail("no-key");
+          if (!online) return fail("offline");
+        }
+
+        setTranscript(trimmed);
+        setPhase("thinking");
+        setPending([]);
+        setExecuted([]);
+
+        const result = quick ?? (await runAssistant(turnArgs));
         if (stale()) return;
 
         setReply(result.reply);

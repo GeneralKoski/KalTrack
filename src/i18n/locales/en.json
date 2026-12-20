@@ -587,6 +587,7 @@
     "send": "Send",
     "transcribing": "Transcribing",
     "thinking": "Thinking about it",
+    "quick_reply": "%{details}. Confirm?",
     "execute_failed": "I couldn't carry out the action",
     "no_italian_voice": "No English voice available on this phone: text-only reply",
     "error": {

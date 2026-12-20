@@ -1,5 +1,6 @@
 import { chat, type ChatMessage, type ToolCall } from "@/src/ai/client";
 import { MODELS, promptLanguage } from "@/src/ai/config";
+import { parseQuickIntent } from "@/src/ai/quickIntent";
 import {
   createTools,
   toolDefinitions,
@@ -7,6 +8,7 @@ import {
 } from "@/src/ai/tools/registry";
 import type { ToolIntent, ToolPreview } from "@/src/ai/tools/types";
 import { todayIso } from "@/src/domain/date";
+import { i18n } from "@/src/i18n";
 import { logger } from "@/src/utils/logger";
 
 /**
@@ -449,6 +451,59 @@ function replyFor(lastContent: string, intents: ToolIntent[]): string {
   return `Ho preparato: ${pending.map((intent) => intent.preview.title).join("; ")}. Confermi?`;
 }
 
+// Nuovo per ogni interazione: anteprima ed esecuzione della STESSA frase
+// devono concordare, ma due frasi diverse devono ripassare dalla cascata.
+const toolContextFor = (context: AssistantContext): ToolContext => ({
+  referenceDate: context.date ?? todayIso(context.now ?? new Date()),
+  resolutionCache: new Map(),
+});
+
+/**
+ * Il percorso senza modello (`parseQuickIntent`): passi e peso detti in una
+ * forma inequivocabile. Prepara lo stesso intento del modello, con lo stesso
+ * tool, quindi conferma ed esecuzione non cambiano. `null` per tutto il
+ * resto, che va a `runAssistant`.
+ */
+export async function runQuickAssistant(args: {
+  transcript: string;
+  context: AssistantContext;
+}): Promise<AssistantResult | null> {
+  const quick = parseQuickIntent(args.transcript, args.context.now);
+  if (!quick) return null;
+
+  const tool = createTools(toolContextFor(args.context)).find(
+    (item) => item.name === quick.toolName,
+  );
+  if (!tool) return null;
+
+  let preview: ToolPreview;
+  try {
+    preview = await tool.preview(quick.args);
+  } catch (error) {
+    // Il parser non dovrebbe produrre argomenti che il tool rifiuta: se
+    // succede, decide il modello.
+    logger.warn(`[assistant] percorso rapido scartato per ${tool.name}`, error);
+    return null;
+  }
+
+  logger.info(`[assistant] ${tool.name} preparato senza chiamare il modello`);
+  const intent: ToolIntent = {
+    toolName: tool.name,
+    riskLevel: tool.riskLevel,
+    args: quick.args,
+    preview,
+    executed: false,
+    result: null,
+    execute: () => tool.execute(quick.args),
+  };
+  return {
+    reply: i18n.t("assistant.quick_reply", {
+      details: preview.lines.join("; "),
+    }),
+    intents: [intent],
+  };
+}
+
 /**
  * Un giro di comprensione e function calling.
  *
@@ -462,14 +517,7 @@ export async function runAssistant(args: {
   context: AssistantContext;
   onToolIntent?: (intent: ToolIntent) => void | Promise<void>;
 }): Promise<AssistantResult> {
-  const now = args.context.now ?? new Date();
-  const toolContext: ToolContext = {
-    referenceDate: args.context.date ?? todayIso(now),
-    // Nuova per ogni interazione: anteprima ed esecuzione della STESSA frase
-    // devono concordare, ma due frasi diverse devono ripassare dalla cascata.
-    resolutionCache: new Map(),
-  };
-  const tools = createTools(toolContext);
+  const tools = createTools(toolContextFor(args.context));
   const toolByName = new Map(tools.map((tool) => [tool.name, tool]));
   const definitions = toolDefinitions(tools);
 

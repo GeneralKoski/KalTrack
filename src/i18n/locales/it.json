@@ -587,6 +587,7 @@
     "send": "Invia",
     "transcribing": "Sto trascrivendo",
     "thinking": "Ci sto pensando",
+    "quick_reply": "%{details}. Confermi?",
     "execute_failed": "Non sono riuscito a eseguire l'azione",
     "no_italian_voice": "Voce italiana non disponibile su questo telefono: risposta solo scritta",
     "error": {

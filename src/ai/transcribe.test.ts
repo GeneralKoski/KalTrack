@@ -2,16 +2,16 @@ import { createTestDb } from "@/src/db/__testing__/betterSqliteAdapter";
 import { __setDbForTesting } from "@/src/db/index";
 import { runMigrations } from "@/src/db/migrations";
 import type { LocalDatabase } from "@/src/db/sqliteAdapter";
+import { fakeFs } from "@/src/__testing__/fakeFileSystem";
 
 /**
  * Il client interroga expo-network solo per capire se un fetch fallito è
  * "sei offline" o "il provider non risponde": qui lo stato è pilotato a mano
  * perché sotto jest il modulo nativo non risponde nulla.
  */
-jest.mock("expo-file-system/legacy", () => ({
-  readAsStringAsync: jest.fn(async () => "bW9ja2VkLWF1ZGlvLWJhc2U2NA=="),
-  EncodingType: { Base64: "base64" },
-}));
+jest.mock("expo-file-system", () =>
+  jest.requireActual("@/src/__testing__/fakeFileSystem"),
+);
 
 const mockNetworkState = jest.fn<Promise<unknown>, []>();
 jest.mock("expo-network", () => ({
@@ -42,6 +42,10 @@ beforeAll(() => {
 });
 
 beforeEach(async () => {
+  // Le registrazioni che i test passano alla trascrizione.
+  fakeFs.reset();
+  fakeFs.files.set("file:///audio.m4a", "mocked-audio-base64");
+  fakeFs.files.set("file:///a.m4a", "mocked-audio-base64");
   db = createTestDb();
   await runMigrations(db);
   __setDbForTesting(db);
@@ -99,7 +103,43 @@ describe("transcribeVoice", () => {
     expect(parsedBody.contents[0].parts[0].inlineData.mimeType).toBe(
       "audio/m4a",
     );
+    // Il file letto dal disco, in base64.
+    expect(parsedBody.contents[0].parts[0].inlineData.data).toBe(
+      "bW9ja2VkLWF1ZGlvLWJhc2U2NA==",
+    );
     expect(parsedBody.contents[0].parts[1].text).toContain("etti");
+  });
+
+  it("chiede la trascrizione nella lingua dell'app, non sempre in italiano", async () => {
+    const { i18n } = jest.requireActual<typeof import("@/src/i18n")>("@/src/i18n");
+    const prima = i18n.locale;
+    fetchMock.mockResolvedValue(geminiAudioResponse("two hundred grams of rice"));
+    try {
+      i18n.locale = "en";
+      await transcribe.transcribeVoice("file:///audio.m4a");
+      i18n.locale = "it";
+      await transcribe.transcribeVoice("file:///audio.m4a");
+    } finally {
+      i18n.locale = prima;
+    }
+
+    const testo = (n: number): string =>
+      JSON.parse(fetchMock.mock.calls[n][1].body as string).contents[0].parts[1]
+        .text;
+    expect(testo(0)).toContain("in English");
+    expect(testo(1)).toContain("in Italian");
+  });
+
+  it("il file del riconoscitore del telefono parte come wav", async () => {
+    fakeFs.files.set("file:///cache/kaltrack-voice.wav", "mocked-audio-base64");
+    fetchMock.mockResolvedValue(geminiAudioResponse("due etti di riso"));
+
+    await transcribe.transcribeVoice("file:///cache/kaltrack-voice.wav");
+
+    const parsedBody = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(parsedBody.contents[0].parts[0].inlineData.mimeType).toBe(
+      "audio/wav",
+    );
   });
 
   it("ripulisce gli spazi attorno alla trascrizione", async () => {

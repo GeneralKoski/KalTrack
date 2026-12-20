@@ -1,4 +1,4 @@
-import * as FileSystem from "expo-file-system/legacy";
+import { File } from "expo-file-system";
 import { getNetworkStateAsync } from "expo-network";
 
 import {
@@ -7,6 +7,7 @@ import {
   GEMINI_BASE_URL,
   GEMINI_NATIVE_BASE_URL,
   hasAiKey,
+  languageName,
   type AiCapability,
 } from "@/src/ai/config";
 import {
@@ -355,6 +356,13 @@ export async function listAvailableModels(): Promise<string[]> {
 }
 
 /**
+ * Il registratore scrive .m4a, il riconoscitore del telefono .wav: il
+ * mimeType va detto per quel che il file è davvero.
+ */
+const audioMimeType = (uri: string): string =>
+  uri.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/m4a";
+
+/**
  * Trascrizione audio multimodale tramite Gemini.
  */
 export async function transcribeAudio(args: {
@@ -367,13 +375,14 @@ export async function transcribeAudio(args: {
   if (!hasAiKey()) throw new MissingApiKeyError();
 
   const startedAt = Date.now();
-  const base64Audio = await FileSystem.readAsStringAsync(args.uri, {
-    encoding: FileSystem.EncodingType.Base64,
-  });
+  const base64Audio = await new File(args.uri).base64();
 
+  // La lingua arriva da chi chiama: era scritta "italiana" qui dentro, e con
+  // l'app in inglese il modello traduceva invece di trascrivere.
+  const instruction = `Transcribe the speech faithfully and completely, in ${languageName(args.language)}.`;
   const promptText = args.prompt
-    ? `Trascrivi fedelmente e integralmente il parlato in lingua italiana. Contesto lessicale: ${args.prompt}. Restituisci SOLO ed esclusivamente il testo trascritto, senza virgolette, senza premesse e senza commenti.`
-    : "Trascrivi fedelmente e integralmente il parlato in lingua italiana. Restituisci SOLO ed esclusivamente il testo trascritto, senza virgolette, senza premesse e senza commenti.";
+    ? `${instruction} Vocabulary context: ${args.prompt}. Return ONLY the transcribed text, without quotes, preambles or comments.`
+    : `${instruction} Return ONLY the transcribed text, without quotes, preambles or comments.`;
 
   try {
     /*
@@ -396,7 +405,7 @@ export async function transcribeAudio(args: {
             parts: [
               {
                 inlineData: {
-                  mimeType: "audio/m4a",
+                  mimeType: audioMimeType(args.uri),
                   data: base64Audio,
                 },
               },

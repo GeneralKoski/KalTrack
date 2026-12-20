@@ -6,6 +6,7 @@ import {
   MAX_TOOL_ROUNDS,
   normalizeQuantities,
   runAssistant,
+  runQuickAssistant,
 } from "@/src/ai/assistant";
 import {
   chat,
@@ -18,7 +19,7 @@ import type { ToolIntent } from "@/src/ai/tools/types";
 import { createTestDb } from "@/src/db/__testing__/betterSqliteAdapter";
 import { __setDbForTesting } from "@/src/db/index";
 import { MEAL_TYPE_IDS, runMigrations } from "@/src/db/migrations";
-import { getSteps } from "@/src/db/queries/tracking";
+import { getSteps, getWeight } from "@/src/db/queries/tracking";
 
 jest.mock("@/src/ai/client");
 
@@ -489,5 +490,67 @@ describe("chiave di un intento", () => {
     expect(
       intentKeyForTesting("log_weight", { weightKg: 80, bodyFatPct: undefined }),
     ).toBe(intentKeyForTesting("log_weight", { weightKg: 80 }));
+  });
+});
+
+describe("runQuickAssistant", () => {
+  it("prepara i passi senza chiamare il modello, come li preparerebbe lui", async () => {
+    const result = await runQuickAssistant({
+      transcript: "ieri 12000 passi",
+      context,
+    });
+
+    expect(chatMock).not.toHaveBeenCalled();
+    expect(result?.intents).toHaveLength(1);
+    const intent = result!.intents[0];
+    expect(intent.toolName).toBe("log_steps");
+    expect(intent.riskLevel).toBe("write");
+    expect(intent.executed).toBe(false);
+    expect(intent.preview).toEqual({
+      title: "Passi",
+      lines: ["27/08: 12000 passi"],
+    });
+    expect(result!.reply).toBe("27/08: 12000 passi. Confermi?");
+
+    // Niente si scrive prima della conferma.
+    expect(await getSteps("2026-08-27")).toBeNull();
+    await intent.execute();
+    expect((await getSteps("2026-08-27"))?.steps).toBe(12000);
+  });
+
+  it("senza giorno scrive sul giorno sfogliato, come fa il tool col modello", async () => {
+    const result = await runQuickAssistant({
+      transcript: "8000 passi",
+      context: { ...context, date: "2026-08-24" },
+    });
+
+    expect(result!.intents[0].preview.lines).toEqual(["24/08: 8000 passi"]);
+    await result!.intents[0].execute();
+    expect((await getSteps("2026-08-24"))?.steps).toBe(8000);
+  });
+
+  it("prepara il peso senza chiamare il modello", async () => {
+    const result = await runQuickAssistant({
+      transcript: "peso 78 e mezzo",
+      context,
+    });
+
+    expect(chatMock).not.toHaveBeenCalled();
+    const intent = result!.intents[0];
+    expect(intent.toolName).toBe("log_weight");
+    expect(intent.preview.lines).toEqual(["28/08: 78,5 kg"]);
+    await intent.execute();
+    expect((await getWeight("2026-08-28"))?.weight_kg).toBe(78.5);
+  });
+
+  it("lascia al modello tutto quel che non riconosce", async () => {
+    for (const transcript of [
+      "ho fatto 8000 passi e mangiato una mela",
+      "peso la pasta 80 grammi",
+      "quanti passi ho fatto",
+    ]) {
+      expect(await runQuickAssistant({ transcript, context })).toBeNull();
+    }
+    expect(chatMock).not.toHaveBeenCalled();
   });
 });

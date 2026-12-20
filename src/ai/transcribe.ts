@@ -12,20 +12,86 @@ import { aiLanguage, MODELS } from "@/src/ai/config";
  * Uno per lingua: un elenco di parole italiane passato a una trascrizione
  * inglese non aiuta il lessico, lo sposta - e' esattamente il difetto che
  * questo campione serve a evitare.
+ *
+ * Lo stesso elenco va al riconoscitore del telefono (`useVoiceCapture`) come
+ * parole da favorire: il lessico che serve è lo stesso.
  */
-const DOMAIN_PROMPTS: Record<string, string> = {
-  it:
-    "Diario alimentare e palestra. Termini ricorrenti: grammi, etti, chili, " +
-    "millilitri, colazione, pranzo, cena, spuntino, calorie, kcal, proteine, " +
-    "carboidrati, grassi, fibre, porzione, ricetta, integratore, whey, avena, " +
-    "yogurt greco, petto di pollo, riso basmati, bresaola, parmigiano, " +
-    "peso, passi, allenamento, serie, ripetizioni, panca piana, lat machine.",
-  en:
-    "Food diary and gym log. Recurring terms: grams, kilos, millilitres, " +
-    "breakfast, lunch, dinner, snack, calories, kcal, protein, carbs, fat, " +
-    "fibre, serving, recipe, supplement, whey, oats, greek yoghurt, chicken " +
-    "breast, basmati rice, weight, steps, workout, sets, reps, bench press, " +
-    "lat pulldown, deadlift, squat.",
+export const DOMAIN_TERMS: Record<string, string[]> = {
+  it: [
+    "grammi",
+    "etti",
+    "chili",
+    "millilitri",
+    "colazione",
+    "pranzo",
+    "cena",
+    "spuntino",
+    "calorie",
+    "kcal",
+    "proteine",
+    "carboidrati",
+    "grassi",
+    "fibre",
+    "porzione",
+    "ricetta",
+    "integratore",
+    "whey",
+    "avena",
+    "yogurt greco",
+    "petto di pollo",
+    "riso basmati",
+    "bresaola",
+    "parmigiano",
+    "peso",
+    "passi",
+    "allenamento",
+    "serie",
+    "ripetizioni",
+    "panca piana",
+    "lat machine",
+  ],
+  en: [
+    "grams",
+    "kilos",
+    "millilitres",
+    "breakfast",
+    "lunch",
+    "dinner",
+    "snack",
+    "calories",
+    "kcal",
+    "protein",
+    "carbs",
+    "fat",
+    "fibre",
+    "serving",
+    "recipe",
+    "supplement",
+    "whey",
+    "oats",
+    "greek yoghurt",
+    "chicken breast",
+    "basmati rice",
+    "weight",
+    "steps",
+    "workout",
+    "sets",
+    "reps",
+    "bench press",
+    "lat pulldown",
+    "deadlift",
+    "squat",
+  ],
+};
+
+const DOMAIN_INTROS: Record<string, string> = {
+  it: "Diario alimentare e palestra. Termini ricorrenti: ",
+  en: "Food diary and gym log. Recurring terms: ",
+};
+
+const domainPrompt = (language: string): string => {
+  const known = DOMAIN_TERMS[language] ? language : "en";
+  return `${DOMAIN_INTROS[known]}${DOMAIN_TERMS[known].join(", ")}.`;
 };
 
 /**
@@ -44,7 +110,7 @@ export async function transcribeVoice(uri: string): Promise<string | null> {
     model: MODELS.transcription,
     uri,
     language: aiLanguage(),
-    prompt: DOMAIN_PROMPTS[aiLanguage()] ?? DOMAIN_PROMPTS.en,
+    prompt: domainPrompt(aiLanguage()),
   });
   const trimmed = text.trim();
   return trimmed.length > 0 ? trimmed : null;

@@ -106,9 +106,19 @@
         }
       ],
       "react-native-health-connect",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "KalTrack usa il microfono per registrare quello che dici e trascriverlo nel diario.",
+          "speechRecognitionPermission": "KalTrack trascrive sul telefono quello che dici all'assistente, senza mandare l'audio in rete quando può."
+        }
+      ],
+      "./plugins/withMlKitOcr",
       "./plugins/withAssistantShortcut",
       "./plugins/withHomeWidget",
-      "expo-asset"
+      "expo-asset",
+      "expo-image",
+      "expo-secure-store"
     ],
     "experiments": {
       "reactCompiler": true

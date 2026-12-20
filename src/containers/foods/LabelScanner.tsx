@@ -1,11 +1,6 @@
-import { hasAiKey } from "@/src/ai/config";
-import {
-  labelUpdates,
-  readNutritionLabel,
-  type LabelReading,
-} from "@/src/ai/readNutritionLabel";
+import { labelUpdates, type LabelReading } from "@/src/ai/readNutritionLabel";
+import { scanNutritionLabel } from "@/src/ai/scanLabel";
 import { DfButton } from "@/src/components/form/DfButton";
-import { AiKeyPrompt } from "@/src/containers/settings/AiKeyPrompt";
 import { useAppTheme } from "@/src/components/ThemeContext";
 import { Text } from "@/src/components/ui";
 import { useTranslation } from "@/src/hooks/useTranslation";
@@ -26,6 +21,9 @@ import { useFormContext } from "react-hook-form";
  * dell'utente, che ha la scatola in mano e può correggere quel che la foto ha
  * reso male. È la ragione per cui questa è l'unica parte dell'app in cui i
  * valori nutrizionali arrivano dal modello (vedi readNutritionLabel.ts).
+ *
+ * La lettura avviene prima sul telefono e va al modello solo se non basta
+ * (vedi scanLabel.ts): per questo funziona anche senza chiave AI.
  *
  * Un campo non letto NON viene toccato: sovrascriverlo con zero cancellerebbe
  * un valore che l'utente aveva già digitato a mano.
@@ -60,7 +58,6 @@ export const LabelScanner: React.FC = () => {
   const { colors } = useAppTheme();
   const form = useFormContext();
   const [busy, setBusy] = useState(false);
-  const [askKey, setAskKey] = useState(false);
 
   const apply = (reading: LabelReading) => {
     const updates = labelUpdates(reading, {
@@ -107,7 +104,7 @@ export const LabelScanner: React.FC = () => {
   const scan = async (uri: string) => {
     setBusy(true);
     try {
-      apply(await readNutritionLabel(uri));
+      apply(await scanNutritionLabel(uri));
     } catch (error) {
       logger.error("[etichetta] lettura fallita", error);
       showToast.error({ title: t("label_scan.failed") });
@@ -131,19 +128,6 @@ export const LabelScanner: React.FC = () => {
     if (!result.canceled && result.assets[0]) await scan(result.assets[0].uri);
   };
 
-  /*
-   * Senza chiave i pulsanti restano al loro posto e chiedono la chiave al
-   * tocco. Prima sparivano dietro una riga di testo spenta, che diceva cosa
-   * mancava e non dove metterlo.
-   */
-  const guard = (action: () => Promise<void>) => () => {
-    if (!hasAiKey()) {
-      setAskKey(true);
-      return;
-    }
-    void action();
-  };
-
   return (
     <View style={styles.root}>
       {/*
@@ -159,11 +143,11 @@ export const LabelScanner: React.FC = () => {
         label={t("label_scan.camera")}
         variant="outlined"
         loading={busy}
-        onPress={guard(fromCamera)}
+        onPress={() => void fromCamera()}
         icon={<ScanLine size={18} color={colors.text} />}
       />
       <TouchableOpacity
-        onPress={guard(fromLibrary)}
+        onPress={() => void fromLibrary()}
         activeOpacity={0.6}
         disabled={busy}
         accessibilityRole="button"
@@ -178,8 +162,6 @@ export const LabelScanner: React.FC = () => {
       <Text style={[styles.hint, { color: colors.textMuted }]}>
         {t("label_scan.hint")}
       </Text>
-
-      <AiKeyPrompt isOpen={askKey} onClose={() => setAskKey(false)} />
     </View>
   );
 };
