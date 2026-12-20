@@ -157,4 +157,39 @@ class FriendshipTest extends TestCase
 
         $this->assertSame(1, Friendship::count());
     }
+
+    public function test_il_nome_dell_amico_si_cerca_senza_maiuscole(): void
+    {
+        $anna = $this->user('anna');
+        $bruno = $this->user('bruno');
+
+        $this->actingAs($anna)
+            ->postJson('/api/friendships', ['handle' => 'BRUNO'])
+            ->assertCreated()
+            ->assertJsonPath('user.handle', 'bruno');
+
+        $this->assertSame($bruno->id, Friendship::first()->addressee_id);
+    }
+
+    public function test_un_nome_che_non_esiste_resta_un_errore_di_validazione(): void
+    {
+        $anna = $this->user('anna');
+
+        $this->actingAs($anna)
+            ->postJson('/api/friendships', ['handle' => 'nessuno'], ['Accept-Language' => 'en'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('handle');
+    }
+
+    public function test_aggiungere_se_stessi_risponde_nella_lingua_dell_app(): void
+    {
+        $anna = $this->user('anna');
+
+        foreach (['en' => 'You cannot add yourself.', 'it' => 'Non puoi aggiungere te stesso.'] as $lingua => $frase) {
+            $this->actingAs($anna)
+                ->postJson('/api/friendships', ['handle' => 'Anna'], ['Accept-Language' => $lingua])
+                ->assertUnprocessable()
+                ->assertJsonPath('errors.handle.0', $frase);
+        }
+    }
 }

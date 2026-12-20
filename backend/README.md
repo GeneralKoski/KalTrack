@@ -394,6 +394,35 @@ prima del deploy - `public/build` e' gitignored apposta, perche' e' un
 artefatto che l'immagine si costruisce da sola, non un file da portare col
 rsync.
 
+## L'ambiente di test
+
+Una seconda copia del server, con dati suoi, per provare le migrazioni prima
+che arrivino in produzione. Gira sulla stessa macchina con la stessa immagine:
+cambiano nome di progetto, container, porta e volumi
+(`docker-compose.test.yml`, progetto `kaltrack-test`, container
+`kaltrack-api-test`, `127.0.0.1:8013`).
+
+Preparato il 20 dicembre 2026 lato repository; la parte sul server si fa una
+volta sola, a mano, e va scritta in `koski-ops/docs/koski-server.md` quando
+succede:
+
+1. `.env.test` in `/srv/apps/KalTrack-test/`, copiato da quello di produzione
+   con `APP_URL` e `SANCTUM_STATEFUL_DOMAINS` su
+   `kaltrack-test.martin-trajkovski.it` e un `APP_KEY` nuovo
+   (`php artisan key:generate --show`). È escluso da git.
+2. Un file nginx per `kaltrack-test.martin-trajkovski.it` uguale a quello di
+   produzione con `proxy_pass http://127.0.0.1:8013`, `nginx -t` e reload.
+3. Il DNS: `cf-dns.sh tunnel kaltrack-test.martin-trajkovski.it`.
+4. Il deploy: la ricetta `ricetta_kaltrack_test` di `koski-ops`, dopo aver
+   aggiunto `kaltrack-test` a `DEPLOY_APPS`, il sito a `SITI`, il container a
+   `CONTAINER_ATTESI` e la porta a `etc/porte-attese.txt`.
+
+Dal telefono: `.env.test` alla radice del progetto con
+`EXPO_PUBLIC_API_URL=https://kaltrack-test.martin-trajkovski.it`, ed è la
+scelta "test" di `deploy.sh`. **Un APK di test non va installato sul telefono
+di tutti i giorni**: ha lo stesso identificativo dell'app vera e la
+sostituirebbe, database compreso. Si prova sull'emulatore.
+
 ## Backup
 
 ```bash

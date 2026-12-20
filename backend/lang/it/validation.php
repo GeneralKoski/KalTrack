@@ -138,8 +138,10 @@ return [
     */
 
     'custom' => [
-        'attribute-name' => [
-            'rule-name' => 'custom-message',
+        'handle' => [
+            'regex' => 'Il nome utente può contenere solo lettere, numeri e underscore.',
+            'unique' => 'Questo nome utente è già preso.',
+            'self' => 'Non puoi aggiungere te stesso.',
         ],
     ],
 

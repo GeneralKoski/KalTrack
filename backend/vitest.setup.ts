@@ -1,5 +1,14 @@
 import { afterEach } from 'vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
+
+/*
+ * Il secondo di serie dei `findBy*` basta a un file da solo e non alla suite:
+ * con ventun file in parallelo una pagina AntD in jsdom impiega più di un
+ * secondo ad arrivare al modulo di accesso dopo un 401, e il test cadeva solo
+ * nella corsa completa. Il tetto del singolo test resta quello di
+ * `vitest.config.ts`.
+ */
+configure({ asyncUtilTimeout: 5000 });
 
 /*
  * jsdom non ha `matchMedia` ne' `ResizeObserver`, e AntD li interroga appena

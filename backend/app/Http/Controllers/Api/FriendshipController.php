@@ -33,16 +33,23 @@ class FriendshipController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        // Il nome si cerca senza maiuscole, come ovunque (`User::whereHandle`):
+        // `exists:users,handle` lo confrontava esatto, e "Anna" non trovava
+        // "anna" anche se nessuno dei due nomi potrebbe esistere accanto all'altro.
         $data = $request->validate([
-            'handle' => ['required', 'string', 'exists:users,handle'],
+            'handle' => ['required', 'string', function (string $attribute, mixed $value, \Closure $fail): void {
+                if (! is_string($value) || ! User::whereHandle($value)->exists()) {
+                    $fail('validation.exists')->translate();
+                }
+            }],
         ]);
 
         $me = $request->user();
-        $other = User::where('handle', $data['handle'])->firstOrFail();
+        $other = User::whereHandle($data['handle'])->firstOrFail();
 
         if ($other->id === $me->id) {
             throw ValidationException::withMessages([
-                'handle' => ['Non puoi aggiungere te stesso.'],
+                'handle' => [__('validation.custom.handle.self')],
             ]);
         }
 

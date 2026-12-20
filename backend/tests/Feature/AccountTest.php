@@ -93,6 +93,44 @@ class AccountTest extends TestCase
             ->assertJsonPath('message', 'Credenziali non corrette.');
     }
 
+    /**
+     * I due messaggi sul nome utente erano stringhe in italiano scritte dentro
+     * `RegisterRequest` e `UniqueHandle`: un telefono in inglese li riceveva
+     * in italiano, a differenza di tutti gli altri errori di validazione.
+     */
+    public function test_il_formato_del_nome_utente_segue_la_lingua_dell_intestazione(): void
+    {
+        $this->withHeader('Accept-Language', 'en')
+            ->postJson('/api/register', [...$this->valid, 'handle' => 'anna!'])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'The username may only contain letters, numbers and underscores.')
+            ->assertJsonPath('errors.handle.0', 'The username may only contain letters, numbers and underscores.');
+
+        $this->withHeader('Accept-Language', 'it')
+            ->postJson('/api/register', [...$this->valid, 'handle' => 'anna!'])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Il nome utente può contenere solo lettere, numeri e underscore.')
+            ->assertJsonPath('errors.handle.0', 'Il nome utente può contenere solo lettere, numeri e underscore.');
+    }
+
+    public function test_il_nome_utente_preso_segue_la_lingua_dell_intestazione(): void
+    {
+        $this->postJson('/api/register', $this->valid)->assertCreated();
+        $altro = [...$this->valid, 'email' => 'altra@example.test'];
+
+        $this->withHeader('Accept-Language', 'en')
+            ->postJson('/api/register', $altro)
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'This username is already taken.')
+            ->assertJsonPath('errors.handle.0', 'This username is already taken.');
+
+        $this->withHeader('Accept-Language', 'it')
+            ->postJson('/api/register', $altro)
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Questo nome utente è già preso.')
+            ->assertJsonPath('errors.handle.0', 'Questo nome utente è già preso.');
+    }
+
     public function test_un_handle_gia_preso_viene_rifiutato(): void
     {
         $this->postJson('/api/register', $this->valid)->assertCreated();

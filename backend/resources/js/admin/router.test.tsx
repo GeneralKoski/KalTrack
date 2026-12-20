@@ -59,7 +59,7 @@ describe('il router', () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(risposta(401, { message: 'Unauthenticated.' })));
         monta('/esercizi');
 
-        expect(await screen.findByRole('button', { name: 'Entra' })).toBeDefined();
+        expect((await screen.findByText('Entra')).closest('button')).not.toBeNull();
     });
 
     it('disegna la pagina chiesta a chi e\' entrato', async () => {
@@ -141,7 +141,7 @@ describe('il router', () => {
 
         await userEvent.click(await screen.findByRole('button', { name: /Esci/ }));
 
-        expect(await screen.findByRole('button', { name: 'Entra' })).toBeDefined();
+        expect((await screen.findByText('Entra')).closest('button')).not.toBeNull();
         await waitFor(() => {
             expect(screen.queryByText('Martin')).toBeNull();
         });
@@ -166,7 +166,7 @@ describe('il router', () => {
         );
         monta('/esercizi');
 
-        expect(await screen.findByRole('button', { name: 'Entra' })).toBeDefined();
+        expect((await screen.findByText('Entra')).closest('button')).not.toBeNull();
         expect(screen.queryByText('Nessun dato')).toBeNull();
     });
 });

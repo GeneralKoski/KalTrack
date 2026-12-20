@@ -1,0 +1,29 @@
+# L'ambiente di test: stessa immagine, dati separati.
+#
+# Si avvia con `docker compose -f docker-compose.test.yml up -d --build`: il
+# nome di progetto qui sotto tiene volumi e container lontani da quelli di
+# produzione, che stanno sotto il progetto `kaltrack`. Procedura completa in
+# README.md § L'ambiente di test.
+name: kaltrack-test
+
+services:
+  api:
+    build: .
+    container_name: kaltrack-api-test
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8013:80"
+    env_file: .env.test
+    volumes:
+      - kaltrack-test-db:/data
+      - kaltrack-test-storage:/var/www/html/storage
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1/up') ? 0 : 1);"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  kaltrack-test-db:
+  kaltrack-test-storage:

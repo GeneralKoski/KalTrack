@@ -12,6 +12,23 @@ const GRUPPI = {
     ],
 };
 
+/*
+ * Il bottone di una riga si cerca dal testo e non con `*ByRole`: una query per
+ * ruolo calcola nome accessibile e visibilità di ogni candidato con
+ * `getComputedStyle`, che in jsdom ripassa tutti i fogli di stile che AntD
+ * inietta a runtime. Sulla tabella costava da cinque a dieci secondi a test da
+ * solo, e con tutta la suite in parallelo sforava il timeout di 15.
+ */
+const bottone = (testo: string, dentro: HTMLElement = document.body): HTMLElement => {
+    const trovato = within(dentro).getAllByText(testo)[0].closest('button');
+
+    if (trovato === null) {
+        throw new Error(`"${testo}" non sta dentro un bottone`);
+    }
+
+    return trovato;
+};
+
 const monta = (): void => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -46,7 +63,8 @@ describe('TaxonomiesPage', () => {
         );
         monta();
 
-        await userEvent.click((await screen.findAllByRole('button', { name: 'Correggi' }))[0]);
+        await screen.findByText('Petto');
+        await userEvent.click(bottone('Correggi'));
 
         await waitFor(() => {
             expect(screen.getByLabelText('Identificativo').hasAttribute('disabled')).toBe(true);
@@ -81,13 +99,14 @@ describe('TaxonomiesPage', () => {
         process.on('unhandledRejection', raccogli);
 
         try {
-            await userEvent.click((await screen.findAllByRole('button', { name: 'Elimina' }))[0]);
+            await screen.findByText('Petto');
+            await userEvent.click(bottone('Elimina'));
 
             // Con due righe in elenco il bottone "Elimina" compare gia' due
             // volte prima ancora di aprire la finestra: quello di conferma va
             // cercato dentro il dialogo, non nell'elenco intero.
             const dialogo = await screen.findByRole('dialog');
-            await userEvent.click(within(dialogo).getByRole('button', { name: 'Elimina' }));
+            await userEvent.click(bottone('Elimina', dialogo));
 
             expect(
                 await screen.findByText('Ci sono ancora 12 voci che usano questo identificativo.'),

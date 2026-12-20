@@ -15,4 +15,11 @@
 return [
     'required' => 'This field is required.',
     'current_password' => 'The current password is incorrect.',
+    'custom' => [
+        'handle' => [
+            'regex' => 'The username may only contain letters, numbers and underscores.',
+            'unique' => 'This username is already taken.',
+            'self' => 'You cannot add yourself.',
+        ],
+    ],
 ];

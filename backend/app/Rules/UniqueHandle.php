@@ -28,7 +28,7 @@ class UniqueHandle implements ValidationRule
         }
 
         if ($query->exists()) {
-            $fail('Questo nome utente è già preso.');
+            $fail('validation.custom.handle.unique')->translate();
         }
     }
 }

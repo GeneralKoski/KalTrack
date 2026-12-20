@@ -36,12 +36,4 @@ class RegisterRequest extends FormRequest
             'displayName' => ['required', 'string', 'max:60'],
         ];
     }
-
-    public function messages(): array
-    {
-        return [
-            'handle.regex' => 'Il nome utente può contenere solo lettere minuscole, numeri e underscore.',
-            'handle.unique' => 'Questo nome utente è già preso.',
-        ];
-    }
 }
