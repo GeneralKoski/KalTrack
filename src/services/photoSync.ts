@@ -4,10 +4,14 @@ import {
   orphanPhotoUris,
   referencedPhotoUris,
 } from "@/src/db/queries/photos";
-import { CATALOG_PHOTOS_DIR, PHOTOS_DIR } from "@/src/services/photoStorage";
+import {
+  CATALOG_PHOTOS_DIR,
+  PHOTOS_DIR,
+  removeFileIfExists,
+} from "@/src/services/photoStorage";
 import { useAccountStore } from "@/src/stores/accountStore";
 import { logger } from "@/src/utils/logger";
-import * as FileSystem from "expo-file-system/legacy";
+import { Directory, File } from "expo-file-system";
 
 /**
  * I file delle foto, che la sincronizzazione delle righe non porta con se'.
@@ -36,13 +40,40 @@ export const catalogPhotoPath = (name: string): string =>
 const isCatalogPhoto = (uri: string): boolean =>
   uri.startsWith(CATALOG_PHOTOS_DIR);
 
-const exists = async (uri: string): Promise<boolean> => {
+const exists = (uri: string): boolean => {
   try {
-    return (await FileSystem.getInfoAsync(uri)).exists;
+    return new File(uri).exists;
   } catch {
     return false;
   }
 };
+
+const dirExists = (uri: string): boolean => {
+  try {
+    return new Directory(uri).exists;
+  } catch {
+    return false;
+  }
+};
+
+const removeQuietly = (uri: string): void => {
+  try {
+    removeFileIfExists(uri);
+  } catch {
+    // Pulizia: un file che non si toglie adesso si ritrova al giro dopo.
+  }
+};
+
+/** I nomi dei file in una cartella, come `readDirectoryAsync`. */
+const namesIn = (dir: string): string[] =>
+  new Directory(dir).list().map((entry) => entry.name);
+
+/**
+ * La nuova API rifiuta ogni risposta fuori da 2xx con questo messaggio, senza
+ * un codice proprio. Un 404 qui è normale e non va registrato come guasto.
+ */
+const isHttpStatusError = (error: unknown): boolean =>
+  error instanceof Error && /response has status/.test(error.message);
 
 /**
  * Scarica la foto se qui non c'e', e ritorna il percorso locale.
@@ -70,36 +101,38 @@ export async function ensureLocalPhoto(uri: string): Promise<string | null> {
     ? `${API_URL}/catalog/images/${encodeURIComponent(name)}`
     : `${API_URL}/images/${encodeURIComponent(name)}`;
 
-  if (await exists(local)) return local;
+  if (exists(local)) return local;
   if (!hasBackend()) return null;
 
   const token = useAccountStore.getState().token;
   if (!token) return null;
 
   try {
-    if (catalogo) {
-      // A differenza di `PHOTOS_DIR`, nessun `persistPhoto` scrive mai in
-      // questa cartella: senza questa riga il primo scaricamento di una foto
-      // di catalogo su un telefono nuovo troverebbe la cartella assente e
-      // fallirebbe.
-      await FileSystem.makeDirectoryAsync(CATALOG_PHOTOS_DIR, {
+    // La cartella può non esserci ancora: quella del catalogo non la scrive
+    // nessun `persistPhoto`, e `PHOTOS_DIR` nasce solo alla prima foto
+    // scattata qui. Senza questa riga un telefono che non aveva mai salvato
+    // una foto non riceveva quelle arrivate dall'altro, e non lo diceva.
+    try {
+      new Directory(catalogo ? CATALOG_PHOTOS_DIR : PHOTOS_DIR).create({
         intermediates: true,
-      }).catch(() => {});
+        idempotent: true,
+      });
+    } catch {
+      // Se non si crea, lo dirà lo scaricamento qui sotto.
     }
 
-    const result = await FileSystem.downloadAsync(endpoint, local, {
+    await File.downloadFileAsync(endpoint, new File(local), {
       headers: { Authorization: `Bearer ${token}` },
+      idempotent: true,
     });
-    if (result.status !== 200) {
-      // Un 404 e' normale: il telefono d'origine non l'ha ancora caricata, o
-      // il gestionale non ha ancora messo la foto su quella voce di catalogo.
-      await FileSystem.deleteAsync(local, { idempotent: true });
-      return null;
-    }
     return local;
   } catch (error) {
-    logger.warn(`[foto] scaricamento non riuscito: ${name}`, error);
-    await FileSystem.deleteAsync(local, { idempotent: true }).catch(() => {});
+    // Un 404 e' normale: il telefono d'origine non l'ha ancora caricata, o
+    // il gestionale non ha ancora messo la foto su quella voce di catalogo.
+    if (!isHttpStatusError(error)) {
+      logger.warn(`[foto] scaricamento non riuscito: ${name}`, error);
+    }
+    removeQuietly(local);
     return null;
   }
 }
@@ -119,10 +152,9 @@ export async function uploadPendingPhotos(): Promise<number> {
     if (!hasBackend()) return 0;
     if (!useAccountStore.getState().token) return 0;
 
-    const dir = await FileSystem.getInfoAsync(PHOTOS_DIR);
-    if (!dir.exists) return 0;
+    if (!dirExists(PHOTOS_DIR)) return 0;
 
-    const locali = await FileSystem.readDirectoryAsync(PHOTOS_DIR);
+    const locali = namesIn(PHOTOS_DIR);
     if (locali.length === 0) return 0;
 
     const { names } = await apiRequest<{ names: string[] }>({
@@ -150,17 +182,19 @@ async function uploadOne(name: string): Promise<boolean> {
   if (!token) return false;
 
   try {
-    const result = await FileSystem.uploadAsync(
-      `${API_URL}/images`,
-      localPathOf(name),
-      {
-        httpMethod: "POST",
-        uploadType: FileSystem.FileSystemUploadType.MULTIPART,
-        fieldName: "file",
-        parameters: { name },
-        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-      },
-    );
+    // Multipart con `fetch`: la nuova API non ha un `uploadAsync`. La parte
+    // `{ uri, name, type }` la legge React Native dal disco, e il confine del
+    // multipart lo scrive lui: per questo niente `Content-Type` a mano. Il
+    // cast serve solo ai tipi DOM, che quella forma non la conoscono.
+    const part = { uri: localPathOf(name), name, type: "image/jpeg" };
+    const body = new FormData();
+    body.append("name", name);
+    body.append("file", part as unknown as Blob);
+    const result = await fetch(`${API_URL}/images`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      body,
+    });
     // 422 vuol dire che il server l'ha rifiutata - troppo grande, di solito -
     // e riprovarla a ogni giro sarebbe lavoro sprecato all'infinito. Si annota
     // e si va avanti: la riga c'e' comunque, manca solo l'immagine.
@@ -240,9 +274,7 @@ async function raccogliDelleRighe(): Promise<number> {
 
   for (const uri of orfane) {
     const name = nameOf(uri);
-    await FileSystem.deleteAsync(localPathOf(name), {
-      idempotent: true,
-    }).catch(() => {});
+    removeQuietly(localPathOf(name));
 
     if (!remoti.has(name)) {
       tolte++;
@@ -285,10 +317,9 @@ async function raccogliDelleRighe(): Promise<number> {
  * solo `PHOTOS_DIR`, e in questa cartella non entra mai.
  */
 async function raccogliDelCatalogo(): Promise<number> {
-  const dir = await FileSystem.getInfoAsync(CATALOG_PHOTOS_DIR);
-  if (!dir.exists) return 0;
+  if (!dirExists(CATALOG_PHOTOS_DIR)) return 0;
 
-  const locali = await FileSystem.readDirectoryAsync(CATALOG_PHOTOS_DIR);
+  const locali = namesIn(CATALOG_PHOTOS_DIR);
   if (locali.length === 0) return 0;
 
   const nominate = new Set(
@@ -298,9 +329,7 @@ async function raccogliDelCatalogo(): Promise<number> {
   let tolte = 0;
   for (const name of locali) {
     if (nominate.has(name)) continue;
-    await FileSystem.deleteAsync(catalogPhotoPath(name), {
-      idempotent: true,
-    }).catch(() => {});
+    removeQuietly(catalogPhotoPath(name));
     tolte++;
   }
 

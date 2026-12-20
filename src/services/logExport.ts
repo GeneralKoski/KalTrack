@@ -4,7 +4,7 @@ import {
   type AppLog,
   type FailedAiCall,
 } from "@/src/db/queries/logs";
-import * as FileSystem from "expo-file-system/legacy";
+import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 
 const riga = (log: AppLog): string =>
@@ -49,10 +49,10 @@ export async function buildLogReport(): Promise<string> {
 export async function shareLogReport(): Promise<void> {
   const testo = await buildLogReport();
   const nome = `kaltrack-log-${new Date().toISOString().slice(0, 10)}.txt`;
-  const path = `${FileSystem.documentDirectory}${nome}`;
-  await FileSystem.writeAsStringAsync(path, testo);
+  const file = new File(Paths.document, nome);
+  file.write(testo);
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(path, {
+    await Sharing.shareAsync(file.uri, {
       mimeType: "text/plain",
       dialogTitle: "KalTrack log",
     });

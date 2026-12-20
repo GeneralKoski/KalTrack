@@ -1,7 +1,16 @@
 import { newId } from "@/src/db/ids";
 import { logger } from "@/src/utils/logger";
-import * as FileSystem from "expo-file-system/legacy";
+import { Directory, File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+
+/**
+ * La cartella dei documenti nella forma della vecchia API, barra finale
+ * compresa. I percorsi delle foto sono scritti a database con quella forma e
+ * vengono confrontati come stringhe: deve restare identica.
+ */
+function documentDir(): string {
+  return Paths.document.uri.replace(/\/*$/, "/");
+}
 
 /**
  * Cartella delle immagini dell'app, dentro documentDirectory.
@@ -13,7 +22,7 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
  * che hanno senso mesi dopo, cioè quando la cache è quasi certamente già stata
  * ripulita.
  */
-export const PHOTOS_DIR = `${FileSystem.documentDirectory}photos`;
+export const PHOTOS_DIR = `${documentDir()}photos`;
 
 /**
  * Le foto del catalogo comune, separate da quelle dell'utente.
@@ -33,13 +42,20 @@ export const PHOTOS_DIR = `${FileSystem.documentDirectory}photos`;
  * trovato: quel che raccoglieva erano nomi senza cartella, cancellati da
  * `PHOTOS_DIR` - dove non sono mai stati - e contati fra le rimosse.
  */
-export const CATALOG_PHOTOS_DIR = `${FileSystem.documentDirectory}catalog-photos`;
+export const CATALOG_PHOTOS_DIR = `${documentDir()}catalog-photos`;
 
-async function ensureDir(): Promise<void> {
-  const info = await FileSystem.getInfoAsync(PHOTOS_DIR);
-  if (!info.exists) {
-    await FileSystem.makeDirectoryAsync(PHOTOS_DIR, { intermediates: true });
-  }
+function ensureDir(): void {
+  const dir = new Directory(PHOTOS_DIR);
+  if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+}
+
+/**
+ * Cancella un file se c'è. La nuova API solleva su un file assente, la
+ * vecchia con `idempotent` no: chi chiama si aspetta la seconda.
+ */
+export function removeFileIfExists(uri: string): void {
+  const file = new File(uri);
+  if (file.exists) file.delete();
 }
 
 /**
@@ -88,7 +104,7 @@ export async function persistPhoto(
   if (sourceUri.startsWith(PHOTOS_DIR)) return sourceUri;
 
   try {
-    await ensureDir();
+    ensureDir();
     /*
      * Il nome e' un UUID, e non piu' una firma ricavata dall'URI di partenza.
      *
@@ -118,8 +134,7 @@ export async function persistPhoto(
      * scriveva a database, e l'anteprima disegnava il vuoto senza che niente
      * segnalasse un guasto.
      */
-    const scritto = await FileSystem.getInfoAsync(target);
-    if (!scritto.exists) {
+    if (!new File(target).exists) {
       logger.error("[foto] l'archivio non ha ricevuto il file", target);
       return sourceUri;
     }
@@ -165,19 +180,21 @@ async function writeResized(sourceUri: string, target: string): Promise<void> {
       format: SaveFormat.JPEG,
     });
 
-    await FileSystem.copyAsync({ from: saved.uri, to: target });
+    new File(saved.uri).copy(new File(target));
     // Il file intermedio sta in cache: il sistema la svuota da solo, ma
     // lasciarne uno per foto vuol dire raddoppiare lo spazio fino a quel
     // momento.
-    await FileSystem.deleteAsync(saved.uri, { idempotent: true }).catch(
-      () => {},
-    );
+    try {
+      removeFileIfExists(saved.uri);
+    } catch {
+      // Resta in cache, e la cache la svuota il sistema.
+    }
   } catch (error) {
     logger.warn(
       "[foto] riduzione non riuscita, si archivia l'originale",
       error,
     );
-    await FileSystem.copyAsync({ from: sourceUri, to: target });
+    new File(sourceUri).copy(new File(target));
   }
 }
 
@@ -200,7 +217,7 @@ async function writeResized(sourceUri: string, target: string): Promise<void> {
 export async function discardPhoto(uri: string | null): Promise<void> {
   if (!uri || !uri.startsWith(PHOTOS_DIR)) return;
   try {
-    await FileSystem.deleteAsync(uri, { idempotent: true });
+    removeFileIfExists(uri);
   } catch (error) {
     logger.warn("[foto] cancellazione non riuscita", error);
   }

@@ -4,16 +4,13 @@ import {
   persistPhoto,
   PHOTOS_DIR,
 } from "@/src/services/photoStorage";
+import { fakeFs } from "@/src/__testing__/fakeFileSystem";
 import { logger } from "@/src/utils/logger";
-import * as FileSystem from "expo-file-system/legacy";
+import { File } from "expo-file-system";
 
-jest.mock("expo-file-system/legacy", () => ({
-  documentDirectory: "file:///doc/",
-  getInfoAsync: jest.fn(),
-  makeDirectoryAsync: jest.fn(),
-  copyAsync: jest.fn(),
-  deleteAsync: jest.fn(),
-}));
+jest.mock("expo-file-system", () =>
+  jest.requireActual("@/src/__testing__/fakeFileSystem"),
+);
 
 // Il prefisso `mock` e' obbligatorio: jest.mock viene issato in cima al file.
 const mockRenderAsync = jest.fn();
@@ -27,8 +24,6 @@ jest.mock("expo-image-manipulator", () => ({
   },
 }));
 
-const fs = FileSystem as jest.Mocked<typeof FileSystem>;
-
 /** Un render di dimensioni date, che si sa salvare. */
 const render = (width: number, height: number) => ({
   width,
@@ -37,40 +32,33 @@ const render = (width: number, height: number) => ({
 });
 
 /**
- * Un finto filesystem, e non un `getInfoAsync` che risponde sempre lo stesso.
+ * Un finto filesystem, e non un `exists` che risponde sempre lo stesso.
  *
- * `persistPhoto` ora chiede all'archivio se il file c'e' DOPO averlo scritto:
- * con una risposta fissa i due casi - scritto e non scritto - non si
- * distinguerebbero. Qui `copyAsync` annota dove ha copiato, e `getInfoAsync`
- * risponde di conseguenza.
- */
-const scritti = new Set<string>();
-
-/**
- * L'ORDINE in cui l'archivio e' stato toccato.
+ * `persistPhoto` chiede all'archivio se il file c'è DOPO averlo scritto: con
+ * una risposta fissa i due casi, scritto e non scritto, non si
+ * distinguerebbero. Il finto annota le copie e risponde di conseguenza.
  *
- * Serve perche' l'elenco delle chiamate a `getInfoAsync`, da solo, non
- * distingue un pre-controllo da una verifica: prima e dopo la correzione le
- * domande sono le stesse due, cambia solo se la seconda arriva prima o dopo la
- * copia. Senza questo registro il test dell'ordine resta verde anche sul
- * codice che l'ordine non lo rispetta.
+ * `fakeFs.journal` tiene anche l'ORDINE in cui l'archivio è stato toccato.
+ * Serve perché l'elenco delle domande, da solo, non distingue un
+ * pre-controllo da una verifica: prima e dopo la correzione le domande sono le
+ * stesse due, cambia solo se la seconda arriva prima o dopo la copia. Senza
+ * questo registro il test dell'ordine resta verde anche sul codice che
+ * l'ordine non lo rispetta.
  */
-const gesti: string[] = [];
+const copie = () => fakeFs.journal.filter((g) => g.startsWith("copy "));
+const cancellate = () => fakeFs.journal.filter((g) => g.startsWith("delete "));
 
 beforeEach(() => {
   jest.clearAllMocks();
-  scritti.clear();
-  gesti.length = 0;
-  fs.getInfoAsync.mockImplementation(async (uri: string) => {
-    gesti.push(`guarda ${uri}`);
-    return { exists: scritti.has(uri) } as never;
-  });
-  fs.makeDirectoryAsync.mockResolvedValue(undefined);
-  fs.copyAsync.mockImplementation(async ({ to }) => {
-    gesti.push(`copia ${to}`);
-    scritti.add(to);
-  });
-  fs.deleteAsync.mockResolvedValue(undefined);
+  fakeFs.reset();
+  for (const uri of [
+    "file:///cache/scatto.jpg",
+    "file:///cache/scatto.heic",
+    "file:///cache/scatto.png",
+    "file:///cache/ridotta.jpg",
+  ]) {
+    fakeFs.files.set(uri, uri);
+  }
   mockResize.mockReturnValue({ renderAsync: mockRenderAsync });
   mockSaveAsync.mockResolvedValue({ uri: "file:///cache/ridotta.jpg" });
 });
@@ -122,10 +110,8 @@ describe("persistPhoto", () => {
 
     const uri = await persistPhoto("file:///cache/scatto.heic", "meal");
 
-    expect(fs.copyAsync).toHaveBeenCalledWith({
-      from: "file:///cache/scatto.heic",
-      to: uri,
-    });
+    expect(copie()).toEqual([`copy file:///cache/scatto.heic -> ${uri}`]);
+    expect(fakeFs.files.has(uri)).toBe(true);
   });
 
   /** L'estensione dell'archivio dice il formato del file, non quello di partenza. */
@@ -141,7 +127,7 @@ describe("persistPhoto", () => {
     const spia = jest.spyOn(logger, "warn").mockImplementation(() => {});
     const remoto = "https://esempio.tld/foto.jpg";
     expect(await persistPhoto(remoto, "food")).toBe(remoto);
-    expect(fs.copyAsync).not.toHaveBeenCalled();
+    expect(copie()).toEqual([]);
     spia.mockRestore();
   });
 
@@ -153,8 +139,10 @@ describe("persistPhoto", () => {
    */
   it("non promette un archivio che non ha ricevuto il file", async () => {
     mockRenderAsync.mockResolvedValue(render(200, 200));
-    // La copia "riesce" senza scrivere niente: e' il caso che nessuno vedeva.
-    fs.copyAsync.mockResolvedValue(undefined);
+    // La copia "riesce" senza scrivere niente: è il caso che nessuno vedeva.
+    const copia = jest
+      .spyOn(File.prototype, "copy")
+      .mockImplementation(() => {});
     const spia = jest.spyOn(logger, "error").mockImplementation(() => {});
 
     const uri = await persistPhoto("file:///cache/scatto.jpg", "food");
@@ -162,6 +150,7 @@ describe("persistPhoto", () => {
     expect(uri).toBe("file:///cache/scatto.jpg");
     expect(spia).toHaveBeenCalled();
     spia.mockRestore();
+    copia.mockRestore();
   });
 
   /**
@@ -176,10 +165,16 @@ describe("persistPhoto", () => {
 
     const uri = await persistPhoto("file:///cache/scatto.jpg", "food");
 
-    expect(gesti).toEqual([
-      `guarda ${PHOTOS_DIR}`,
-      `copia ${uri}`,
-      `guarda ${uri}`,
+    // Solo i gesti sull'archivio: la cancellazione del file intermedio in
+    // cache non c'entra con l'ordine che questo test enuncia.
+    expect(
+      fakeFs.journal.filter(
+        (g) => g.startsWith(`exists ${PHOTOS_DIR}`) || g.startsWith("copy "),
+      ),
+    ).toEqual([
+      `exists ${PHOTOS_DIR}`,
+      `copy file:///cache/ridotta.jpg -> ${uri}`,
+      `exists ${uri}`,
     ]);
   });
 
@@ -214,7 +209,7 @@ describe("persistPhoto", () => {
    * suoi guasti in due mucchi quando qualcuno filtra.
    */
   it("non solleva se il filesystem non collabora, e lo registra", async () => {
-    fs.makeDirectoryAsync.mockRejectedValue(new Error("disco pieno"));
+    fakeFs.createDirectoryError = new Error("disco pieno");
     const spia = jest.spyOn(logger, "error").mockImplementation(() => {});
 
     await expect(persistPhoto("file:///cache/scatto.jpg", "food")).resolves.toBe(
@@ -231,28 +226,45 @@ describe("persistPhoto", () => {
   it("lascia stare quel che e' gia' in archivio", async () => {
     const dentro = `${PHOTOS_DIR}/food-abc.jpg`;
     expect(await persistPhoto(dentro, "food")).toBe(dentro);
-    expect(fs.copyAsync).not.toHaveBeenCalled();
+    expect(copie()).toEqual([]);
   });
 });
 
 describe("cancellazione", () => {
   it("cancella solo le foto dell'archivio", async () => {
-    await discardPhoto(`${PHOTOS_DIR}/food-abc.jpg`);
-    expect(fs.deleteAsync).toHaveBeenCalledWith(
-      `${PHOTOS_DIR}/food-abc.jpg`,
-      { idempotent: true },
-    );
+    fakeFs.files.set(`${PHOTOS_DIR}/food-abc.jpg`, "foto");
+    fakeFs.files.set("file:///cache/altro.jpg", "foto");
 
-    jest.clearAllMocks();
+    await discardPhoto(`${PHOTOS_DIR}/food-abc.jpg`);
+    expect(cancellate()).toEqual([`delete ${PHOTOS_DIR}/food-abc.jpg`]);
+    expect(fakeFs.files.has(`${PHOTOS_DIR}/food-abc.jpg`)).toBe(false);
+
+    fakeFs.journal.length = 0;
     // L'URI di un picker sta in cache e non e' nostro: cancellarlo non e'
     // affar nostro.
     await discardPhoto("file:///cache/altro.jpg");
-    expect(fs.deleteAsync).not.toHaveBeenCalled();
+    expect(cancellate()).toEqual([]);
+    expect(fakeFs.files.has("file:///cache/altro.jpg")).toBe(true);
   });
 
   it("su null non fa niente e non solleva", async () => {
     await expect(discardPhoto(null)).resolves.toBeUndefined();
-    expect(fs.deleteAsync).not.toHaveBeenCalled();
+    expect(cancellate()).toEqual([]);
+  });
+
+  /**
+   * La nuova API solleva cancellando un file che non c'è, la vecchia con
+   * `idempotent` no. Togliere una foto già assente non è un guasto.
+   */
+  it("una foto già assente non è un guasto", async () => {
+    const spia = jest.spyOn(logger, "warn").mockImplementation(() => {});
+
+    await expect(
+      discardPhoto(`${PHOTOS_DIR}/gia-tolta.jpg`),
+    ).resolves.toBeUndefined();
+
+    expect(spia).not.toHaveBeenCalled();
+    spia.mockRestore();
   });
 
   it("deletePhoto e discardPhoto sono la stessa funzione", () => {

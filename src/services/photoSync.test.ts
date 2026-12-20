@@ -1,3 +1,4 @@
+import { fakeFs } from "@/src/__testing__/fakeFileSystem";
 import { createTestDb } from "@/src/db/__testing__/betterSqliteAdapter";
 import { __setDbForTesting } from "@/src/db/index";
 import { runMigrations } from "@/src/db/migrations";
@@ -11,19 +12,11 @@ import {
 } from "@/src/services/photoSync";
 import { PHOTOS_DIR } from "@/src/services/photoStorage";
 import { useAccountStore } from "@/src/stores/accountStore";
-import * as FileSystem from "expo-file-system/legacy";
+import { logger } from "@/src/utils/logger";
 
-jest.mock("expo-file-system/legacy", () => ({
-  documentDirectory: "file:///doc/",
-  getInfoAsync: jest.fn(),
-  readDirectoryAsync: jest.fn(),
-  downloadAsync: jest.fn(),
-  uploadAsync: jest.fn(),
-  deleteAsync: jest.fn(),
-  makeDirectoryAsync: jest.fn(),
-  copyAsync: jest.fn(),
-  FileSystemUploadType: { MULTIPART: "multipart" },
-}));
+jest.mock("expo-file-system", () =>
+  jest.requireActual("@/src/__testing__/fakeFileSystem"),
+);
 
 jest.mock("@/src/api/config", () => ({
   API_URL: "https://esempio.tld/api",
@@ -41,13 +34,42 @@ jest.mock("@/src/api/client", () => ({
   setAuthTokenProvider: jest.fn(),
 }));
 
-const fs = FileSystem as jest.Mocked<typeof FileSystem>;
+/** L'invio passa da `fetch`: qui risponde con lo stato che si sceglie. */
+const fetchMock = jest.fn<Promise<{ status: number }>, [string, RequestInit]>();
+
+/**
+ * Il `FormData` di React Native, che accetta una parte `{ uri, name, type }`
+ * e la legge dal disco. Quello di Node la ridurrebbe a "[object Object]".
+ */
+class RnFormData {
+  readonly parts: [string, unknown][] = [];
+  append(key: string, value: unknown): void {
+    this.parts.push([key, value]);
+  }
+}
+const nodeFormData = global.FormData;
+afterAll(() => {
+  global.FormData = nodeFormData;
+});
+
+const cancellate = () =>
+  fakeFs.journal
+    .filter((g) => g.startsWith("delete "))
+    .map((g) => g.slice("delete ".length));
+
+/** Mette nel finto disco una foto, e la sua cartella. */
+const fotoSuDisco = (uri: string) => {
+  fakeFs.dirs.add(uri.slice(0, uri.lastIndexOf("/")));
+  fakeFs.files.set(uri, "foto");
+};
 
 beforeEach(() => {
   jest.clearAllMocks();
+  fakeFs.reset();
+  fetchMock.mockReset();
+  global.fetch = fetchMock as unknown as typeof fetch;
+  global.FormData = RnFormData as unknown as typeof FormData;
   useAccountStore.setState({ token: "token-valido", profile: null });
-  fs.deleteAsync.mockResolvedValue(undefined);
-  fs.makeDirectoryAsync.mockResolvedValue(undefined);
 });
 
 describe("il nome di una foto", () => {
@@ -62,26 +84,35 @@ describe("il nome di una foto", () => {
 
 describe("mostrare una foto arrivata da un altro telefono", () => {
   it("se il file c'e' gia' non scarica niente", async () => {
-    fs.getInfoAsync.mockResolvedValue({ exists: true } as never);
+    fotoSuDisco("file:///doc/photos/x.jpg");
 
     const risultato = await ensureLocalPhoto("file:///altro/photos/x.jpg");
 
     expect(risultato).toBe("file:///doc/photos/x.jpg");
-    expect(fs.downloadAsync).not.toHaveBeenCalled();
+    expect(fakeFs.download).not.toHaveBeenCalled();
   });
 
   it("se manca lo scarica dal server", async () => {
-    fs.getInfoAsync.mockResolvedValue({ exists: false } as never);
-    fs.downloadAsync.mockResolvedValue({ status: 200 } as never);
+    const risultato = await ensureLocalPhoto("file:///altro/photos/x.jpg");
+
+    expect(risultato).toBe("file:///doc/photos/x.jpg");
+    expect(fakeFs.download).toHaveBeenCalledWith(
+      "https://esempio.tld/api/images/x.jpg",
+      "file:///doc/photos/x.jpg",
+      {
+        headers: { Authorization: "Bearer token-valido" },
+        idempotent: true,
+      },
+    );
+  });
+
+  it("su un telefono senza foto crea la cartella prima di scaricare", async () => {
+    expect(fakeFs.dirs.has("file:///doc/photos")).toBe(false);
 
     const risultato = await ensureLocalPhoto("file:///altro/photos/x.jpg");
 
     expect(risultato).toBe("file:///doc/photos/x.jpg");
-    expect(fs.downloadAsync).toHaveBeenCalledWith(
-      "https://esempio.tld/api/images/x.jpg",
-      "file:///doc/photos/x.jpg",
-      { headers: { Authorization: "Bearer token-valido" } },
-    );
+    expect(fakeFs.dirs.has("file:///doc/photos")).toBe(true);
   });
 
   /**
@@ -90,62 +121,107 @@ describe("mostrare una foto arrivata da un altro telefono", () => {
    * "esistente" e mostreremmo dei byte che non sono un'immagine.
    */
   it("una foto non ancora caricata non lascia un file rotto", async () => {
-    fs.getInfoAsync.mockResolvedValue({ exists: false } as never);
-    fs.downloadAsync.mockResolvedValue({ status: 404 } as never);
+    // Il caso peggiore: qualcosa e' stato scritto prima del rifiuto.
+    fakeFs.download.mockImplementation(async (_url, to) => {
+      fakeFs.files.set(to, "pagina di errore");
+      throw new Error("Unable to download a file: response has status: 404");
+    });
+    const spia = jest.spyOn(logger, "warn").mockImplementation(() => {});
 
     const risultato = await ensureLocalPhoto("file:///altro/photos/x.jpg");
 
     expect(risultato).toBeNull();
-    expect(fs.deleteAsync).toHaveBeenCalledWith("file:///doc/photos/x.jpg", {
-      idempotent: true,
-    });
+    expect(cancellate()).toEqual(["file:///doc/photos/x.jpg"]);
+    expect(fakeFs.files.has("file:///doc/photos/x.jpg")).toBe(false);
+    // Un 404 e' normale, non un guasto da mettere in Diagnostica.
+    expect(spia).not.toHaveBeenCalled();
+    spia.mockRestore();
   });
 
   it("senza account non prova nemmeno", async () => {
     useAccountStore.setState({ token: null, profile: null });
-    fs.getInfoAsync.mockResolvedValue({ exists: false } as never);
 
     expect(await ensureLocalPhoto("file:///altro/photos/x.jpg")).toBeNull();
-    expect(fs.downloadAsync).not.toHaveBeenCalled();
+    expect(fakeFs.download).not.toHaveBeenCalled();
   });
 
   it("una rete che cade non solleva: l'app deve continuare a disegnare", async () => {
-    fs.getInfoAsync.mockResolvedValue({ exists: false } as never);
-    fs.downloadAsync.mockRejectedValue(new Error("niente rete"));
+    fakeFs.download.mockRejectedValue(new Error("niente rete"));
+    const spia = jest.spyOn(logger, "warn").mockImplementation(() => {});
 
     await expect(
       ensureLocalPhoto("file:///altro/photos/x.jpg"),
     ).resolves.toBeNull();
+    // Questa invece si registra, come prima.
+    expect(spia).toHaveBeenCalledWith(
+      "[foto] scaricamento non riuscito: x.jpg",
+      expect.any(Error),
+    );
+    spia.mockRestore();
   });
 });
 
 describe("mandare al server le foto che mancano", () => {
   it("manda solo quelle che il server non ha gia'", async () => {
-    fs.getInfoAsync.mockResolvedValue({ exists: true } as never);
-    fs.readDirectoryAsync.mockResolvedValue(["vecchia.jpg", "nuova.jpg"]);
+    fotoSuDisco("file:///doc/photos/vecchia.jpg");
+    fotoSuDisco("file:///doc/photos/nuova.jpg");
     mockApiRequest.mockResolvedValue({ names: ["vecchia.jpg"] });
-    fs.uploadAsync.mockResolvedValue({ status: 201 } as never);
+    fetchMock.mockResolvedValue({ status: 201 });
 
     const inviate = await uploadPendingPhotos();
 
     expect(inviate).toBe(1);
-    expect(fs.uploadAsync).toHaveBeenCalledTimes(1);
-    expect(fs.uploadAsync).toHaveBeenCalledWith(
-      "https://esempio.tld/api/images",
-      "file:///doc/photos/nuova.jpg",
-      expect.objectContaining({ parameters: { name: "nuova.jpg" } }),
-    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://esempio.tld/api/images");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({
+      Authorization: "Bearer token-valido",
+      Accept: "application/json",
+    });
+    // Lo stesso contratto di prima: il campo `name` e il file sotto `file`.
+    expect((init.body as unknown as RnFormData).parts).toEqual([
+      ["name", "nuova.jpg"],
+      [
+        "file",
+        {
+          uri: "file:///doc/photos/nuova.jpg",
+          name: "nuova.jpg",
+          type: "image/jpeg",
+        },
+      ],
+    ]);
   });
 
   it("una foto rifiutata non ferma le altre", async () => {
-    fs.getInfoAsync.mockResolvedValue({ exists: true } as never);
-    fs.readDirectoryAsync.mockResolvedValue(["enorme.jpg", "normale.jpg"]);
+    fotoSuDisco("file:///doc/photos/enorme.jpg");
+    fotoSuDisco("file:///doc/photos/normale.jpg");
     mockApiRequest.mockResolvedValue({ names: [] });
-    fs.uploadAsync
-      .mockResolvedValueOnce({ status: 422 } as never)
-      .mockResolvedValueOnce({ status: 201 } as never);
+    fetchMock
+      .mockResolvedValueOnce({ status: 422 })
+      .mockResolvedValueOnce({ status: 201 });
+    const spia = jest.spyOn(logger, "warn").mockImplementation(() => {});
 
     expect(await uploadPendingPhotos()).toBe(1);
+    expect(spia).toHaveBeenCalledWith("[foto] enorme.jpg rifiutata dal server (422)");
+    spia.mockRestore();
+  });
+
+  it("un invio che cade non ferma le altre", async () => {
+    fotoSuDisco("file:///doc/photos/a.jpg");
+    fotoSuDisco("file:///doc/photos/b.jpg");
+    mockApiRequest.mockResolvedValue({ names: [] });
+    fetchMock
+      .mockRejectedValueOnce(new Error("niente rete"))
+      .mockResolvedValueOnce({ status: 201 });
+    const spia = jest.spyOn(logger, "warn").mockImplementation(() => {});
+
+    expect(await uploadPendingPhotos()).toBe(1);
+    expect(spia).toHaveBeenCalledWith(
+      "[foto] invio non riuscito: a.jpg",
+      expect.any(Error),
+    );
+    spia.mockRestore();
   });
 
   it("senza account non manda niente", async () => {
@@ -156,8 +232,6 @@ describe("mandare al server le foto che mancano", () => {
   });
 
   it("senza cartella delle foto non chiede nemmeno l'elenco", async () => {
-    fs.getInfoAsync.mockResolvedValue({ exists: false } as never);
-
     expect(await uploadPendingPhotos()).toBe(0);
     expect(mockApiRequest).not.toHaveBeenCalled();
   });
@@ -167,8 +241,7 @@ describe("mandare al server le foto che mancano", () => {
    * dati sono comunque al sicuro, e si riprova al giro dopo.
    */
   it("un errore del server non solleva", async () => {
-    fs.getInfoAsync.mockResolvedValue({ exists: true } as never);
-    fs.readDirectoryAsync.mockResolvedValue(["x.jpg"]);
+    fotoSuDisco("file:///doc/photos/x.jpg");
     mockApiRequest.mockRejectedValue(new Error("500"));
 
     await expect(uploadPendingPhotos()).resolves.toBe(0);
@@ -202,28 +275,23 @@ describe("la raccolta delle foto orfane", () => {
     db = createTestDb();
     await runMigrations(db);
     __setDbForTesting(db);
-    fs.getInfoAsync.mockResolvedValue({ exists: true } as never);
-    // La cartella del catalogo vuota: questi test parlano delle foto
-    // dell'utente, e `jest.clearAllMocks()` azzera le chiamate ma NON le
-    // implementazioni, quindi senza questa riga un elenco lasciato da un
-    // test precedente conterebbe come foto di catalogo da raccogliere.
-    fs.readDirectoryAsync.mockResolvedValue([]);
+    // La cartella del catalogo c'e' ed e' vuota: questi test parlano delle
+    // foto dell'utente.
+    fakeFs.dirs.add("file:///doc/catalog-photos");
   });
 
   afterEach(() => __setDbForTesting(null));
 
   it("toglie la foto di una riga cancellata, qui e sul server", async () => {
     await progressPhoto("p1", "progress-morta.jpg", true);
+    fotoSuDisco("file:///doc/photos/progress-morta.jpg");
     mockApiRequest.mockImplementation(async (args: { method: string }) =>
       args.method === "get" ? { names: ["progress-morta.jpg"] } : {},
     );
 
     expect(await collectOrphanPhotos()).toBe(1);
 
-    expect(fs.deleteAsync).toHaveBeenCalledWith(
-      "file:///doc/photos/progress-morta.jpg",
-      { idempotent: true },
-    );
+    expect(cancellate()).toEqual(["file:///doc/photos/progress-morta.jpg"]);
     expect(mockApiRequest).toHaveBeenCalledWith({
       method: "delete",
       path: "/images/progress-morta.jpg",
@@ -239,26 +307,29 @@ describe("la raccolta delle foto orfane", () => {
    */
   it("cancella prima il file locale e poi quello remoto", async () => {
     await progressPhoto("p1", "progress-morta.jpg", true);
-    const ordine: string[] = [];
-    fs.deleteAsync.mockImplementation(async () => {
-      ordine.push("locale");
-    });
+    fotoSuDisco("file:///doc/photos/progress-morta.jpg");
+    // Il registro del finto disco e le chiamate remote nella stessa fila.
     mockApiRequest.mockImplementation(async (args: { method: string }) => {
-      if (args.method === "delete") ordine.push("remoto");
+      if (args.method === "delete") fakeFs.journal.push("remoto");
       return args.method === "get" ? { names: ["progress-morta.jpg"] } : {};
     });
 
     await collectOrphanPhotos();
 
+    const ordine = fakeFs.journal
+      .filter((g) => g.startsWith("delete ") || g === "remoto")
+      .map((g) => (g === "remoto" ? "remoto" : "locale"));
     expect(ordine).toEqual(["locale", "remoto"]);
   });
 
   it("non tocca la foto di una riga viva", async () => {
     await progressPhoto("p1", "progress-viva.jpg", false);
+    fotoSuDisco("file:///doc/photos/progress-viva.jpg");
     mockApiRequest.mockResolvedValue({ names: ["progress-viva.jpg"] });
 
     expect(await collectOrphanPhotos()).toBe(0);
-    expect(fs.deleteAsync).not.toHaveBeenCalled();
+    expect(cancellate()).toEqual([]);
+    expect(fakeFs.files.has("file:///doc/photos/progress-viva.jpg")).toBe(true);
   });
 
   /**
@@ -269,10 +340,11 @@ describe("la raccolta delle foto orfane", () => {
   it("non tocca una foto che una riga viva nomina ancora", async () => {
     await progressPhoto("p1", "condivisa.jpg", true);
     await progressPhoto("p2", "condivisa.jpg", false);
+    fotoSuDisco("file:///doc/photos/condivisa.jpg");
     mockApiRequest.mockResolvedValue({ names: ["condivisa.jpg"] });
 
     expect(await collectOrphanPhotos()).toBe(0);
-    expect(fs.deleteAsync).not.toHaveBeenCalled();
+    expect(cancellate()).toEqual([]);
   });
 
   /**
@@ -293,6 +365,7 @@ describe("la raccolta delle foto orfane", () => {
 
   it("toglie comunque il file locale se il server non risponde", async () => {
     await progressPhoto("p1", "progress-morta.jpg", true);
+    fotoSuDisco("file:///doc/photos/progress-morta.jpg");
     mockApiRequest.mockRejectedValue(new Error("rete assente"));
 
     // Con l'elenco remoto illeggibile il nome risulta "non sul server", quindi
@@ -301,10 +374,25 @@ describe("la raccolta delle foto orfane", () => {
     // remota se ne va allora. Si sistema da solo.
     await collectOrphanPhotos();
 
-    expect(fs.deleteAsync).toHaveBeenCalledWith(
-      "file:///doc/photos/progress-morta.jpg",
-      { idempotent: true },
+    expect(cancellate()).toEqual(["file:///doc/photos/progress-morta.jpg"]);
+  });
+
+  /**
+   * Il file locale puo' essere gia' sparito (un giro precedente interrotto
+   * dopo il primo passo). La nuova API solleva cancellando un file assente,
+   * la vecchia con `idempotent` no: la remota deve partire lo stesso.
+   */
+  it("un file locale gia' assente non ferma la cancellazione remota", async () => {
+    await progressPhoto("p1", "progress-morta.jpg", true);
+    mockApiRequest.mockImplementation(async (args: { method: string }) =>
+      args.method === "get" ? { names: ["progress-morta.jpg"] } : {},
     );
+
+    expect(await collectOrphanPhotos()).toBe(1);
+    expect(mockApiRequest).toHaveBeenCalledWith({
+      method: "delete",
+      path: "/images/progress-morta.jpg",
+    });
   });
 });
 
@@ -318,12 +406,12 @@ describe("le foto del catalogo", () => {
    */
   it("scarica da /catalog/images quando la foto e' di catalogo", async () => {
     const uri = catalogPhotoPath("ex-panca.jpg");
-    fs.getInfoAsync.mockResolvedValue({ exists: false } as never);
-    fs.downloadAsync.mockResolvedValue({ status: 200 } as never);
 
     expect(await ensureLocalPhoto(uri)).toBe(uri);
 
-    expect(fs.downloadAsync).toHaveBeenCalledWith(
+    // Su un telefono nuovo la cartella non c'e': va creata prima.
+    expect(fakeFs.journal).toContain("create file:///doc/catalog-photos");
+    expect(fakeFs.download).toHaveBeenCalledWith(
       "https://esempio.tld/api/catalog/images/ex-panca.jpg",
       uri,
       expect.objectContaining({
@@ -333,12 +421,9 @@ describe("le foto del catalogo", () => {
   });
 
   it("una foto dell'utente continua a passare da /images", async () => {
-    fs.getInfoAsync.mockResolvedValue({ exists: false } as never);
-    fs.downloadAsync.mockResolvedValue({ status: 200 } as never);
-
     await ensureLocalPhoto(`${PHOTOS_DIR}/recipe-1.jpg`);
 
-    expect(fs.downloadAsync).toHaveBeenCalledWith(
+    expect(fakeFs.download).toHaveBeenCalledWith(
       "https://esempio.tld/api/images/recipe-1.jpg",
       `${PHOTOS_DIR}/recipe-1.jpg`,
       expect.anything(),
@@ -350,11 +435,11 @@ describe("le foto del catalogo", () => {
    * deve costare una richiesta a ogni disegno.
    */
   it("non chiede niente se la foto di catalogo e' gia' qui", async () => {
-    fs.getInfoAsync.mockResolvedValue({ exists: true } as never);
-
     const uri = catalogPhotoPath("ex-panca.jpg");
+    fotoSuDisco(uri);
+
     expect(await ensureLocalPhoto(uri)).toBe(uri);
-    expect(fs.downloadAsync).not.toHaveBeenCalled();
+    expect(fakeFs.download).not.toHaveBeenCalled();
   });
 });
 
@@ -395,7 +480,7 @@ describe("la raccolta delle foto di catalogo", () => {
     db = createTestDb();
     await runMigrations(db);
     __setDbForTesting(db);
-    fs.getInfoAsync.mockResolvedValue({ exists: true } as never);
+    fakeFs.dirs.add("file:///doc/catalog-photos");
     mockApiRequest.mockResolvedValue({ names: [] });
   });
 
@@ -409,17 +494,13 @@ describe("la raccolta delle foto di catalogo", () => {
    */
   it("toglie il file che nessuna riga nomina piu', e non chiede niente al server", async () => {
     await esercizio("ex-panca", catalogPhotoPath("nuova.jpg"));
-    fs.readDirectoryAsync.mockResolvedValue(["nuova.jpg", "vecchia.jpg"]);
+    fotoSuDisco(catalogPhotoPath("nuova.jpg"));
+    fotoSuDisco(catalogPhotoPath("vecchia.jpg"));
 
     expect(await collectOrphanPhotos()).toBe(1);
 
-    expect(fs.deleteAsync).toHaveBeenCalledWith(catalogPhotoPath("vecchia.jpg"), {
-      idempotent: true,
-    });
-    expect(fs.deleteAsync).not.toHaveBeenCalledWith(
-      catalogPhotoPath("nuova.jpg"),
-      expect.anything(),
-    );
+    expect(cancellate()).toEqual([catalogPhotoPath("vecchia.jpg")]);
+    expect(fakeFs.files.has(catalogPhotoPath("nuova.jpg"))).toBe(true);
     // La foto sta in `storage/app/private/catalog/`, comune a tutti gli
     // iscritti: cancellarla di la' la porterebbe via a tutti.
     expect(mockApiRequest).not.toHaveBeenCalledWith(
@@ -434,10 +515,10 @@ describe("la raccolta delle foto di catalogo", () => {
    */
   it("non tocca la foto di catalogo di una riga cancellata", async () => {
     await esercizio("ex-panca", catalogPhotoPath("ex-panca.jpg"), true);
-    fs.readDirectoryAsync.mockResolvedValue(["ex-panca.jpg"]);
+    fotoSuDisco(catalogPhotoPath("ex-panca.jpg"));
 
     expect(await collectOrphanPhotos()).toBe(0);
-    expect(fs.deleteAsync).not.toHaveBeenCalled();
+    expect(cancellate()).toEqual([]);
   });
 
   /**
@@ -448,21 +529,22 @@ describe("la raccolta delle foto di catalogo", () => {
   it("il nome di una foto di catalogo non si conta fra le orfane dell'utente", async () => {
     await esercizio("ex-panca", catalogPhotoPath("ex-panca.jpg"), true);
     // La cartella del catalogo e' vuota: il file non e' ancora stato
-    // scaricato. Nessuna delle due raccolte ha niente da fare.
-    fs.readDirectoryAsync.mockResolvedValue([]);
+    // scaricato. Nessuna delle due raccolte ha niente da fare. Un file con lo
+    // stesso nome fra quelle dell'utente non va toccato.
+    fotoSuDisco(`${PHOTOS_DIR}/ex-panca.jpg`);
 
     expect(await collectOrphanPhotos()).toBe(0);
-    expect(fs.deleteAsync).not.toHaveBeenCalledWith(
-      `${PHOTOS_DIR}/ex-panca.jpg`,
-      expect.anything(),
-    );
+    expect(cancellate()).not.toContain(`${PHOTOS_DIR}/ex-panca.jpg`);
   });
 
   /** Senza la cartella non c'e' niente da raccogliere, e non e' un errore. */
   it("una cartella che non esiste non e' un guasto", async () => {
-    fs.getInfoAsync.mockResolvedValue({ exists: false } as never);
+    fakeFs.dirs.clear();
+    const spia = jest.spyOn(logger, "warn").mockImplementation(() => {});
 
     expect(await collectOrphanPhotos()).toBe(0);
-    expect(fs.readDirectoryAsync).not.toHaveBeenCalled();
+    // `list()` su una cartella assente solleva: non deve arrivarci.
+    expect(spia).not.toHaveBeenCalled();
+    spia.mockRestore();
   });
 });

@@ -1,3 +1,4 @@
+import { fakeFs } from "@/src/__testing__/fakeFileSystem";
 import { i18n } from "@/src/i18n";
 import { createTestDb } from "@/src/db/__testing__/betterSqliteAdapter";
 import { __setDbForTesting } from "@/src/db/index";
@@ -19,13 +20,11 @@ import {
   shareCsv,
   UTF8_BOM,
 } from "@/src/services/csvExport";
-import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 
-jest.mock("expo-file-system/legacy", () => ({
-  documentDirectory: "file:///documents/",
-  writeAsStringAsync: jest.fn(async () => undefined),
-}));
+jest.mock("expo-file-system", () =>
+  jest.requireActual("@/src/__testing__/fakeFileSystem"),
+);
 
 jest.mock("expo-sharing", () => ({
   isAvailableAsync: jest.fn(async () => true),
@@ -88,6 +87,8 @@ const freshDb = async () => {
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  fakeFs.reset();
+  fakeFs.documentUri = "file:///documents/";
   await freshDb();
 });
 afterEach(() => __setDbForTesting(null));
@@ -414,7 +415,7 @@ describe("scrittura del file e condivisione", () => {
     const path = await exportCsvToFile();
 
     expect(path).toBe(`file:///documents/${csvFileName()}`);
-    const [, content] = jest.mocked(FileSystem.writeAsStringAsync).mock.calls[0];
+    const content = fakeFs.files.get(path) ?? "";
     expect(content.startsWith(UTF8_BOM)).toBe(true);
     expect(content.slice(1)).toBe(await buildFullCsv());
   });

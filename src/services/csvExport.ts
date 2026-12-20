@@ -2,7 +2,7 @@ import { getDb } from "@/src/db/index";
 import { i18n } from "@/src/i18n";
 import { decimalSeparator } from "@/src/utils/number";
 import { logger } from "@/src/utils/logger";
-import * as FileSystem from "expo-file-system/legacy";
+import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 
 /**
@@ -364,10 +364,10 @@ export function csvFileName(today = new Date()): string {
 /** Scrive il CSV su file e ne ritorna il percorso. */
 export async function exportCsvToFile(): Promise<string> {
   const content = await buildFullCsv();
-  const path = `${FileSystem.documentDirectory}${csvFileName()}`;
-  await FileSystem.writeAsStringAsync(path, `${UTF8_BOM}${content}`);
+  const file = new File(Paths.document, csvFileName());
+  file.write(`${UTF8_BOM}${content}`);
   logger.info("[csv] esportati tutti i dati");
-  return path;
+  return file.uri;
 }
 
 /**
