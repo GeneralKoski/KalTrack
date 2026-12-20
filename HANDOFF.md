@@ -1,4 +1,4 @@
-# Handoff - 2 settembre 2026
+# Handoff - 20 dicembre 2026
 
 Punto della situazione per riprendere lo sviluppo da una sessione nuova. Le
 sezioni datate piu' in basso sono il registro di quel che e' stato chiuso, in
@@ -155,6 +155,30 @@ del guasto dell'`expo-blur` (un pacchetto per SDK 57 su un runtime 55).
 - **`accessibilityLabel` sta in 10 file su 120.** Con 142 tocchi quasi tutti a
   sola icona, TalkBack legge una schermata di pulsanti senza nome. Ultima
   priorita' per un'app personale, ma e' l'unica area senza copertura.
+
+## Il 20 dicembre: tutto quel che restava, provato in locale
+
+Niente rilascio pubblico (deciso lo stesso giorno, vedi `CLAUDE.md` in testa),
+quindi via il cancello a pagamento dell'AI e poi le voci aperte di `TODO.md`.
+
+- **Meno richieste a Gemini:** le frasi di passi e peso non chiamano il
+  modello (`quickIntent.ts`), la voce si trascrive prima sul telefono
+  (`expo-speech-recognition`) e l'etichetta si legge prima sul telefono
+  (`expo-text-extractor`). Gemini resta il ripiego di tutte e tre.
+- **Pacchetti allineati all'SDK 55**, `expo-file-system/legacy` tolto, e
+  `brand_norm` per cercare le marche senza accenti né maiuscole.
+- **La prima prova da un capo all'altro**: app sull'emulatore contro il
+  backend locale. Accesso, sincronizzazione, pull del catalogo su due pagine,
+  confronto fra due account amici, trascinamento delle schede. Ne sono usciti
+  due difetti del server sulle amicizie (maiuscole, lingua del messaggio),
+  corretti.
+- **Da fare sul telefono:** trascrizione vera, OCR con ML Kit (l'emulatore
+  senza Play Store non scarica il modello), e prima ancora una chiave Gemini
+  nuova: quella del `.env` del Mac risponde 401 (`TODO.md` § 1).
+- **Non deployato:** la migrazione che toglie `users.ai_enabled` e le
+  correzioni sulle amicizie aspettano il deploy del backend; l'APK nuovo
+  aspetta la build. L'ambiente di test è pronto nel repository e manca sul
+  server.
 
 ## Il 2 settembre: il check del progetto
 

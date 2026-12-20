@@ -42,12 +42,11 @@ npm test           # Jest
 Niente rilascio pubblico: l'app resta personale, e se uscirà sarà come codice
 open source (deciso il 20 dicembre 2026). Le voci principali ancora aperte:
 
-- **Stare dentro la quota gratuita di Gemini**: trascrizione on-device e un
-  percorso senza modello per le frasi semplici.
-- **Provare il catalogo comune contro il server vero**: finora è stato
-  testato solo contro un mock.
-- **Un secondo ambiente.** Il backend è uno solo, quindi le migrazioni
-  debuttano in produzione.
+- **Una chiave Gemini nuova**: quella del `.env` di sviluppo risponde 401.
+- **Provare sul telefono** la trascrizione e l'OCR sul dispositivo, arrivati
+  il 20 dicembre 2026 e provati solo in test e sull'emulatore.
+- **Deployare il backend** e creare sul server l'ambiente di test, già pronto
+  nel repository.
 - **Passi su iOS (HealthKit).** Rimandato di proposito: l'innesto è
   `HealthProvider` in `src/services/healthConnect.ts`.
 

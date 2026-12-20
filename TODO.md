@@ -10,6 +10,14 @@ Ultimo aggiornamento: 20 dicembre 2026.
 
 ## 1. Bloccanti: niente di quel che segue si verifica senza questi
 
+- [ ] **La chiave Gemini del `.env` sul Mac è rifiutata.** Il 20 dicembre 2026 ogni
+      chiamata risponde 401 `API key not valid`
+      (`ACCESS_TOKEN_TYPE_UNSUPPORTED`), con la chiave in header come la manda
+      l'app. Se l'APK sul telefono è stato compilato con la stessa, lì
+      l'assistente, la stima da foto e il ripiego di etichetta e trascrizione
+      non funzionano. Si rigenera da AI Studio, si rimette in `.env` e si
+      prova da Impostazioni > Diagnostica.
+
 - [x] ~~**Deployare il backend.**~~ Fatto il 2 settembre 2026.
       `ImageController` (nome dei file, controllo del tipo) e `routes/api.php`
       (throttle sul reset password), nessuna migrazione - l'entrypoint ha detto
@@ -149,7 +157,7 @@ modello.
 
 ### 4.2 La trascrizione on-device (il guadagno piu' grosso)
 
-- [ ] **Riconoscimento vocale nativo al posto della chiamata a Gemini.**
+- [x] **Riconoscimento vocale nativo al posto della chiamata a Gemini.**
       Android ha `SpeechRecognizer`, iOS ha `SFSpeechRecognizer`; il ponte e'
       `expo-speech-recognition` (oggi in `package.json` c'e' solo
       `expo-speech`, che e' la voce in uscita, non l'ascolto).
@@ -166,9 +174,21 @@ modello.
       dispositivo non ha riconoscitore o non torna niente. Da provare con dieci
       frasi di dominio vere prima di decidere quale delle due vince.
 
+      **20 dicembre 2026:** fatto, a cascata come previsto
+      (`src/ai/transcriptionCascade.ts`, `src/hooks/useVoiceCapture.ts`,
+      `expo-speech-recognition` 3.1.3). Un solo ascolto: il riconoscitore del
+      telefono trascrive e intanto salva il WAV, e Gemini riceve quel file
+      solo se il telefono non ha capito niente o non ha un riconoscitore.
+      Lingua dell'app, sul dispositivo quando il modello è installato,
+      altrimenti il riconoscitore in rete del sistema, che non tocca la quota.
+      Il microfono parte anche senza rete e senza chiave: "8000 passi" detto a
+      voce si registra offline. Da provare sul telefono: le dieci frasi di
+      dominio, i numeri con la punteggiatura ("12.000"), e se Gemini accetta
+      il WAV.
+
 ### 4.3 Le frasi che non hanno bisogno di un modello
 
-- [ ] **Un percorso deterministico davanti a `runAssistant`.** "8000 passi",
+- [x] **Un percorso deterministico davanti a `runAssistant`.** "8000 passi",
       "peso 78 e mezzo", "ieri 12000 passi" non sono comprensione, sono
       espressioni regolari: riconoscerle e costruire il `ToolIntent` a mano
       salta **l'intera chiamata**, non solo una parte del prompt.
@@ -183,9 +203,16 @@ modello.
       chiamata pagata. Quanto valga dipende da che quota delle frasi vere sia
       di questo tipo, ed e' esattamente cio' che il punto 4.1 serve a sapere.
 
+      **20 dicembre 2026:** fatto (`src/ai/quickIntent.ts`,
+      `runQuickAssistant`). Passi e peso, con giorno facoltativo (oggi, ieri,
+      l'altro ieri), in italiano e in inglese; la frase deve combaciare per
+      intero, e tutto il resto va al modello. I negativi sono nei test (due
+      misure insieme, "peso la pasta 80 grammi", libbre, "aggiungi 2000
+      passi"). Vale scritta e detta.
+
 ### 4.4 L'etichetta nutrizionale e' OCR, non vision
 
-- [ ] **ML Kit on-device piu' un parser, al posto di `readNutritionLabel`.**
+- [x] **ML Kit on-device piu' un parser, al posto di `readNutritionLabel`.**
       Una tabella nutrizionale ha un formato fisso ("per 100 g", "Energia
       1.234 kJ / 295 kcal", "di cui zuccheri"): il testo lo estrae ML Kit sul
       telefono a costo zero, e il resto e' un parser in TypeScript con i suoi
@@ -196,6 +223,17 @@ modello.
       **prevedibile** di tutto il flusso AI, cioe' quella che meno merita un
       modello.
 
+      **20 dicembre 2026:** fatto (`src/ai/labelText.ts`,
+      `src/ai/scanLabel.ts`, `expo-text-extractor`). Gemini resta il ripiego
+      quando il telefono non legge kcal, proteine, carboidrati e grassi; senza
+      chiave lo scanner funziona lo stesso e dice cosa manca. Due limiti
+      misurati: un'etichetta a due colonne (per 100 g e per porzione) letta da
+      Apple Vision torna in un ordine che il parser non appaia, quindi va a
+      Gemini; e il modello di Android lo scarica Play Services, cosa che
+      l'emulatore senza Play Store non sa fare - il plugin
+      `plugins/withMlKitOcr.js` lo chiede all'installazione. Da provare sul
+      telefono con tre confezioni vere.
+
 ### 4.5 Voci minori, elencate per non riaprirle ogni volta
 
 - [ ] **Misurare `MAX_SIDE_PX` a 768 invece di 1024** (`estimateFromPhoto.ts`,
@@ -203,6 +241,12 @@ modello.
       immagini a riquadri di 768 px, quindi un lato lungo di 1024 ne paga piu'
       di uno. **Da misurare, non da assumere**: se la stima peggiora non vale i
       pochi centesimi, perche' una stima sbagliata costa piu' di una chiamata.
+
+      **20 dicembre 2026:** bloccata. Lo script è pronto
+      (`scripts/misura-foto.py`: quattro piatti liberi da Wikimedia Commons,
+      a 1024 e 768 px, dieci richieste), ma la
+      chiave del `.env` di questo Mac risponde 401 a ogni endpoint di Gemini
+      (`ACCESS_TOKEN_TYPE_UNSUPPORTED`): vedi § 1.
 - [ ] ~~Accorciare le description dei tool~~ **da non fare.** Stanno nel
       prefisso, dove costano un decimo, e tagliarle rischia di riportare il
       totale sotto i 4.096 token facendo pagare prezzo pieno a quel che resta.
@@ -354,7 +398,7 @@ pezzo del contratto che non ha ancora parlato con un server vero.
       attrezzature. Il primo pull da un telefono ha quindi qualcosa da
       scaricare: se torna vuoto, non e' perche' il catalogo e' vuoto.
 
-- [ ] **Il contratto non e' ancora stato provato contro il server vero.**
+- [x] **Il contratto non e' ancora stato provato contro il server vero.**
       Il 404 e' caduto, questa no: **nessun task della Fase 3 ha mai
       scambiato un byte con un server vero.** Ogni suite che parla con la
       rete mocka `apiRequest`, contro un mock scritto leggendo il controller
@@ -364,6 +408,14 @@ pezzo del contratto che non ha ancora parlato con un server vero.
       in cui si scopre se il contratto combacia davvero - e un 401 dall'esterno
       non lo dimostra, perche' e' la risposta che si ottiene prima di entrare
       nel merito.
+
+      **20 dicembre 2026:** provato da un capo all'altro: app su emulatore
+      contro il backend locale. Accesso, primo push (402 righe), pull del
+      catalogo (201 esercizi su due pagine del cursore, 193 alimenti),
+      confronto fra due account amici. Campi e tipi delle risposte combaciano
+      con `src/api/catalog.ts` e `src/api/social.ts`. Trovato e corretto un
+      difetto: una richiesta di amicizia con le maiuscole diverse ("Prova_B")
+      non trovava l'utente.
 
 ---
 
@@ -441,13 +493,18 @@ tre difetti preesistenti trovati indagandole (§ 6.2).
 
 ### 6.1 Deliberatamente rinviato, non dimenticato
 
-- [ ] **`brand_norm` con il suo indice** (task 5, la ricerca per marchio).
+- [x] **`brand_norm` con il suo indice** (task 5, la ricerca per marchio).
       SQLite e' gia' case-insensitive su ASCII, quindi un `LIKE` grezzo su
       `brand` basta per l'uso di oggi - un utente solo, poche centinaia di
       alimenti. Una colonna normalizzata e un indice hanno senso quando la
       tabella cresce abbastanza da farsi sentire, non prima: costruirli ora
       sarebbe ottimizzare una query che nessuno ha mai visto essere lenta.
-- [ ] **Il punto di chiamata di `defaultSlug` non e' pinnato da nessun
+
+      **20 dicembre 2026:** fatto comunque, perché la ricerca per marca non
+      trovava "Nestlé" scrivendo "nestle": migrazione 022, `applyBrandNorms`
+      all'avvio e dopo un ripristino, ricalcolo all'arrivo dalla
+      sincronizzazione.
+- [x] **Il punto di chiamata di `defaultSlug` non e' pinnato da nessun
       test.** `defaultSlug` (`src/domain/taxonomy.ts`) e' una funzione pura
       e ha i suoi test; il suo unico chiamante,
       `ExerciseFormSheet.tsx:104` (`editing?.muscle_group ?? defaultSlug(gruppi,
@@ -458,7 +515,10 @@ tre difetti preesistenti trovati indagandole (§ 6.2).
       disegnato non contiene - e' esattamente il tipo di regressione
       silenziosa che un refactor del foglio potrebbe rompere senza che la
       suite se ne accorga.
-- [ ] **La stima da foto di `TodayScreen` non ha un pin dalla Fase 3.**
+
+      **20 dicembre 2026:** pinnato da `ExerciseFormSheet.test.tsx`,
+      verificato per mutazione.
+- [x] **La stima da foto di `TodayScreen` non ha un pin dalla Fase 3.**
       `estimateFromPhoto` (`src/ai/estimateFromPhoto.ts`) ha una suite
       ampia come funzione pura; il suo chiamante,
       `TodayScreen.tsx:212`, non compare in nessun mock o assert di
@@ -469,7 +529,10 @@ tre difetti preesistenti trovati indagandole (§ 6.2).
       schermo vero. Un test sul call site - anche solo "toccare la foto apre
       il foglio di stima con quel che `estimateFromPhoto` ha restituito" -
       avrebbe reso visibile un secondo ritiro nello stesso modo.
-- [ ] **Il trascinamento delle schede (task 10) non ha un test**: una
+
+      **20 dicembre 2026:** pinnata in `TodayScreen.test.tsx`: la chiamata
+      commentata fa cadere il test.
+- [x] **Il trascinamento delle schede (task 10) non ha un test**: una
       gesture non gira in jest. Coperti invece per test la matematica
       (`movePosition`, `src/domain/reorder.ts`) e la scrittura
       (`reorderRoutines`). Da controllare col pollice, sul telefono:
@@ -483,7 +546,12 @@ tre difetti preesistenti trovati indagandole (§ 6.2).
       solo il corpo della riga, cosi' una gesture non puo' attivarsi su una
       view che non copre - ma la correzione stessa non e' pinnata da niente,
       per lo stesso motivo: e' una gesture.
-- [ ] **Tre imperfezioni del trascinamento, lasciate aperte per scelta** (la
+
+      **20 dicembre 2026:** provato sull'emulatore con `adb shell input
+      motionevent`: tre schede, "Media" portata in cima, righe allineate anche
+      con il badge della scheda attiva, l'ordine regge uscendo e rientrando, e
+      un tocco semplice apre ancora il modulo.
+- [x] **Tre imperfezioni del trascinamento, lasciate aperte per scelta** (la
       review del task 10 le ha classificate Minor, e nessuna perde dati).
       Stanno qui perche' chi le incontra creda a un difetto e vada a cercarlo:
       - il primo fotogramma dopo il caricamento disegna `EmptyState`, perche'
@@ -496,6 +564,11 @@ tre difetti preesistenti trovati indagandole (§ 6.2).
         La riga della scheda attiva porta un badge in piu', e il
         `numberOfLines={1}` non copre quel caso: con righe di altezza diversa
         il trascinamento salta.
+
+      **20 dicembre 2026:** chiuse tutte e tre in `RoutinesScreen.tsx`: il
+      primo fotogramma disegna i dati e non il vuoto, una scheda nuova parte
+      dal suo indice, e lo slot è alto quanto la riga più alta e si rimisura a
+      ogni layout (con un test che lo pinna).
 
 ### 6.2 I tre difetti trovati indagando, non fra le dodici voci
 
@@ -531,16 +604,23 @@ dichiara e il codice non rispettava.
       e poi chiama `DELETE /api/images/{name}` per ogni orfana che il server
       ha. Le foto del catalogo restano escluse di proposito (§ Le foto in
       `CLAUDE.md`).
-- [ ] **Diciassette pacchetti fuori versione.** Undici `expo-*` e
+- [x] **Diciassette pacchetti fuori versione.** Undici `expo-*` e
       `react-native` 0.83.4 contro 0.83.10 sono patch, **da fare insieme alla
       prossima build nativa e non prima**: costringono a ricostruire. La coppia
       da guardare e' `jest` 30 con `jest-expo` 57 contro i ~29 e ~55 che l'SDK
       55 si aspetta: la suite gira, ma e' la stessa forma del guasto di
       `expo-blur` (un pacchetto per SDK 57 su un runtime 55).
-- [ ] **Sei file usano `expo-file-system/legacy`**, l'API deprecata:
-      `src/ai/client.ts` (trascrizione), `backupFile.ts`, `csvExport.ts`,
-      `logExport.ts`, `photoStorage.ts` e `photoSync.ts` in `src/services/`.
-      Il giorno che sparisce si fermano tutti insieme.
+
+      **20 dicembre 2026:** allineati con `npx expo install --fix`, compresi
+      `jest` 29 e `jest-expo` 55, insieme alla build nativa delle due librerie
+      nuove.
+- [x] ~~**Sei file usano `expo-file-system/legacy`**, l'API deprecata.~~
+      Passati tutti a `File`/`Directory`/`Paths` il 20 dicembre 2026.
+      `PHOTOS_DIR` e `CATALOG_PHOTOS_DIR` restano stringhe con la stessa
+      forma di prima (barra finale normalizzata), quindi i percorsi già
+      salvati a database combaciano ancora. L'invio delle foto passa da
+      `fetch` con `FormData`, perché la nuova API non ha `uploadAsync`; i
+      test usano il finto disco di `src/__testing__/fakeFileSystem.ts`.
 - [x] ~~**Il backup pre-deploy si fa a mano, e una volta e' venuto male.**~~
       Chiuso con il passaggio del backend su Koski. Il deploy passa dalla
       ricetta `ricetta_kaltrack` di `koski-ops` (`lib/deploy-ricette.sh`), che
@@ -555,6 +635,13 @@ dichiara e il codice non rispettava.
       mai stata configurata (`.env.test` e `.env.prod` non esistono). Le
       migrazioni vanno dritte in produzione. **Se i dati sul server iniziano a
       contare, e' il primo debito da pagare.**
+
+      **20 dicembre 2026:** preparato lato repository:
+      `backend/docker-compose.test.yml` (progetto `kaltrack-test`, porta 8013,
+      volumi suoi), provato in locale fino a `/up` 200 con le migrazioni
+      applicate, e la ricetta `ricetta_kaltrack_test` in `koski-ops`. Manca la
+      parte sul server - `.env.test`, nginx, DNS, `DEPLOY_APPS` - descritta in
+      `backend/README.md` § L'ambiente di test, che si fa solo col tuo sì.
 - [x] ~~**`accessibilityLabel` sta in 13 file su 134**~~. Chiuso il 12
       ottobre 2026 (`49a6503`): i bottoni a sola icona hanno ruolo ed
       etichetta (chiavi `a11y.*` in entrambe le lingue), gli interruttori
@@ -592,6 +679,11 @@ dichiara e il codice non rispettava.
       (`handle.regex`/`handle.unique`) e `backend/app/Rules/UniqueHandle.php:30`
       (`$fail('Questo nome utente e\' gia\' preso.')`).
 
+      **20 dicembre 2026:** i due messaggi del nome utente ora passano da
+      `validation.custom.handle.*`, e con loro "Non puoi aggiungere te stesso"
+      delle amicizie, che usciva in italiano anche in inglese. Resta vero il
+      resto della voce: una lingua nuova va aggiunta anche lì.
+
 ---
 
 ## 8. Decisioni aperte
@@ -608,6 +700,10 @@ dichiara e il codice non rispettava.
       dati dentro**: il confronto legge quel che l'altro condivide, quindi un
       account vuoto appena registrato mostra trattini e non prova niente. Passa i test, ma la lezione del progetto e' che i difetti seri
       escono aprendo l'app.
+
+      **20 dicembre 2026:** provato in locale con due account amici e i dati
+      condivisi: il confronto risponde nella forma che l'app legge, e il peso
+      non esce. Sul server vero resta un utente solo.
 
 ---
 

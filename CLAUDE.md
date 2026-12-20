@@ -73,9 +73,12 @@ telefono non sarebbe raggiungibile.
 
 ### Il backend
 
-Un ambiente solo: `kaltrack.martin-trajkovski.it`. La scelta test/prod che
-`deploy.sh` propone viene dal template Dieffetech e qui non è configurata.
-Procedura in `backend/README.md` § In produzione.
+Un ambiente solo: `kaltrack.martin-trajkovski.it`. Procedura in
+`backend/README.md` § In produzione. Il secondo, di test, è pronto nel
+repository (`backend/docker-compose.test.yml`, porta 8013, volumi suoi) ma non
+esiste ancora sul server: § L'ambiente di test dello stesso file dice cosa
+manca. Fino ad allora la scelta "test" di `deploy.sh` non ha un `.env.test`
+dietro.
 
 ```bash
 ./deploy.sh          # prebuild interattivo (Android Studio / Xcode)
@@ -199,6 +202,13 @@ barre, che e' esatto, e il nome normalizzato, che copre quel che e' stato
 aggiunto a mano senza codice. Il nome vince anche a codici diversi - due righe
 con lo stesso nome in elenco sono indistinguibili. Sotto i tre caratteri non si
 interroga niente: "ri" restituisce mille prodotti e nessuno e' quello cercato.
+
+**La marca si cerca su `brand_norm`** (migrazione 022), come il nome su
+`name_norm`: "nestle" trova "Nestlé". La colonna la scrivono `createFood`,
+`updateFood` e `applyCatalogFood`, la sincronizzazione la ricalcola all'arrivo
+invece di fidarsi del payload, e `applyBrandNorms` la ripara all'avvio e dopo
+un ripristino, senza toccare `updated_at`: è una colonna derivata, e toccarlo
+rimanderebbe al server tutti gli alimenti.
 
 **La voce remota si ritrova dal `catalog_uid`**, dall'8 settembre 2026. Prima
 era il nome normalizzato, e il § L'unica cosa che esce verso i non amici
@@ -1889,6 +1899,32 @@ non permettono di usarlo per un'app propria. E Claude non accetta audio.
 Non va salvata in `settings`: quella tabella si sincronizza, e la chiave
 finirebbe sul server in chiaro dentro `sync_records`. E non va nella URL: vedi
 § La diagnostica.
+
+### Prima il telefono, poi Gemini
+
+Dal 20 dicembre 2026 tre strade arrivano a Gemini solo quando il telefono non
+basta, e tutte e tre per la stessa ragione: la quota è per richieste, non per
+token (§ La quota), e ogni richiesta tolta vale più di qualunque risparmio sul
+prompt.
+
+- **Passi e peso non passano dal modello** (`src/ai/quickIntent.ts`,
+  `runQuickAssistant`). Solo l'inequivocabile: la frase deve combaciare per
+  intero, e nel dubbio decide il modello, perché un dato falso scritto in
+  silenzio costa più di una richiesta. Vale scritta e detta, anche offline e
+  senza chiave.
+- **La voce si trascrive sul telefono** (`src/ai/transcriptionCascade.ts`,
+  `src/hooks/useVoiceCapture.ts`). Un solo ascolto: il riconoscitore di
+  sistema trascrive e intanto salva il WAV, e Gemini riceve quel file solo se
+  il telefono non ha capito niente. Così un fallimento non fa ripetere la
+  frase. Il microfono non controlla chiave e rete prima di partire: servono
+  solo se si arriva a Gemini.
+- **L'etichetta si legge sul telefono** (`src/ai/labelText.ts`,
+  `src/ai/scanLabel.ts`, ML Kit e Apple Vision via `expo-text-extractor`).
+  Si salta Gemini solo con kcal, proteine, carboidrati e grassi letti, perché
+  sono i quattro che `sanitizeReading` controlla a vicenda: una cifra letta
+  male fa cadere le kcal e la foto va al modello. Su Android il modello OCR lo
+  scarica Play Services, e `plugins/withMlKitOcr.js` lo chiede
+  all'installazione: senza, la prima scansione falliva.
 
 ### I due endpoint
 
