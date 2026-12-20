@@ -4,7 +4,7 @@ Quel che manca, in ordine di quanto blocca il resto. `HANDOFF.md` racconta lo
 **stato** e come ci si e' arrivati; qui ci sono solo le **cose da fare**, con il
 rimando a li' dove il contesto e' lungo.
 
-Ultimo aggiornamento: 10 settembre 2026.
+Ultimo aggiornamento: 20 dicembre 2026.
 
 ---
 
@@ -589,47 +589,41 @@ dichiara e il codice non rispettava.
 
 ## 7. Debiti tecnici
 
-- [ ] **Nessuno cancella dal server le foto tolte dal telefono.**
-      `storage/app/private/images` cresce e non scende. La raccolta degli
-      orfani del 2 settembre (`collectOrphanPhotos`) copre il lato telefono; il
-      lato server no.
+- [x] ~~**Nessuno cancella dal server le foto tolte dal telefono.**~~
+      Chiuso dal 2 settembre 2026 (`5773520`), e questa voce era rimasta
+      aperta per sbaglio: `collectOrphanPhotos` cancella prima il file locale
+      e poi chiama `DELETE /api/images/{name}` per ogni orfana che il server
+      ha. Le foto del catalogo restano escluse di proposito (§ Le foto in
+      `CLAUDE.md`).
 - [ ] **Diciassette pacchetti fuori versione.** Undici `expo-*` e
       `react-native` 0.83.4 contro 0.83.10 sono patch, **da fare insieme alla
       prossima build nativa e non prima**: costringono a ricostruire. La coppia
       da guardare e' `jest` 30 con `jest-expo` 57 contro i ~29 e ~55 che l'SDK
       55 si aspetta: la suite gira, ma e' la stessa forma del guasto di
       `expo-blur` (un pacchetto per SDK 57 su un runtime 55).
-- [ ] **Dieci file usano `expo-file-system/legacy`**, l'API deprecata: foto,
-      backup, esportazioni CSV, log e trascrizione. Il giorno che sparisce si
-      fermano tutti insieme.
-- [ ] **Il backup pre-deploy si fa a mano, e una volta e' venuto male.**
-      Su `/data` e' rimasto per un giorno `kaltrack-pre-deploy-'.sqlite`: un
-      apostrofo al posto della data, il quoting sbagliato di un comando
-      digitato a mano - nel repository non c'e' **nessuno** script che lo
-      generi, e questa e' la ragione. Il file e' stato cancellato il 10
-      settembre 2026 dopo aver verificato che non contenesse niente di
-      unico: confrontate tutte le tabelle, il database attuale ne aveva
-      sempre quante o piu', e le sole quattro righe di `shared_workouts` con
-      id diversi erano le stesse condivisioni riscritte da capo (quella
-      tabella si rifa' per intero a ogni push, quindi gli id cambiano e il
-      contenuto no).
-
-      **Quel che resta da fare e' lo script**, con `VACUUM INTO` e la data nel
-      nome (la forma giusta e' in `HANDOFF.md`): un backup a mano si sbaglia
-      di nuovo, e la prossima volta il nome rotto potrebbe sovrascrivere
-      qualcosa che serve. **Da adesso il server non ha nessun backup**, ed e'
-      sostenibile solo perche' il telefono e' la fonte di verita' - il giorno
-      che i dati sul server iniziano a contare, questa riga e quella qui
-      sotto sul secondo ambiente sono lo stesso lavoro.
+- [ ] **Sei file usano `expo-file-system/legacy`**, l'API deprecata:
+      `src/ai/client.ts` (trascrizione), `backupFile.ts`, `csvExport.ts`,
+      `logExport.ts`, `photoStorage.ts` e `photoSync.ts` in `src/services/`.
+      Il giorno che sparisce si fermano tutti insieme.
+- [x] ~~**Il backup pre-deploy si fa a mano, e una volta e' venuto male.**~~
+      Chiuso con il passaggio del backend su Koski. Il deploy passa dalla
+      ricetta `ricetta_kaltrack` di `koski-ops` (`lib/deploy-ricette.sh`), che
+      lancia `/usr/local/bin/kaltrack-backup` prima di pubblicare: nessun
+      comando digitato a mano. Lo stesso script gira ogni notte alle 3:30
+      (`/etc/cron.d/kaltrack-backup`), porta il file fuori dal volume in
+      `/srv/backups/kaltrack` e ne tiene quattordici; il controllo `check-job`
+      di KosClaw avvisa se il backup più recente ha più di 26 ore. La frase
+      "il server non ha nessun backup" non vale più.
 - [ ] **Un secondo ambiente (test).** Il backend e' uno solo: la scelta
       test/prod che `deploy.sh` propone viene dal template Dieffetech e non e'
       mai stata configurata (`.env.test` e `.env.prod` non esistono). Le
       migrazioni vanno dritte in produzione. **Se i dati sul server iniziano a
       contare, e' il primo debito da pagare.**
-- [ ] **`accessibilityLabel` sta in 13 file su 134**, e i tocchi sono quasi
-      tutti a sola icona: TalkBack legge una schermata di pulsanti senza nome.
-      Ultima priorita' per un'app personale, ma e' l'unica area senza
-      copertura.
+- [x] ~~**`accessibilityLabel` sta in 13 file su 134**~~. Chiuso il 12
+      ottobre 2026 (`49a6503`): i bottoni a sola icona hanno ruolo ed
+      etichetta (chiavi `a11y.*` in entrambe le lingue), gli interruttori
+      espongono lo stato, e i testi tenui arrivano a 4,5:1 di contrasto. Oggi
+      l'etichetta sta in 63 file.
 - [x] ~~Il catalogo alimenti si pubblica ma non si scarica.~~ Risolto dall'8
       settembre 2026, sostituito invece che cablato: `importFoodCatalog` e
       `importCatalog` (`foodCatalog.ts`/`exerciseCatalog.ts`) sono stati
@@ -641,11 +635,10 @@ dichiara e il codice non rispettava.
       amministratore la approva o la rifiuta da una coda di revisione. Il
       lato app che restava aperto - § 5.1 e § 5.3 - e' chiuso anche lui
       dall'8 settembre 2026.
-- [ ] **`src/i18n/locales/en.json` non ha ancora tutte le chiavi di
-      `it.json`** (attrezzatura, storico peso/passi/misure/sessioni - le
-      funzioni piu' recenti). Chi le usa in inglese vede la chiave grezza o il
-      fallback, non una frase. Da completare, e da tenere a mente ogni volta
-      che si aggiunge una chiave nuova (vedi `CLAUDE.md` § Lingua).
+- [x] ~~**`src/i18n/locales/en.json` non ha ancora tutte le chiavi di
+      `it.json`**~~. Completo dall'8 settembre 2026, e `src/i18n/keys.test.ts`
+      confronta le due lingue in tutti e due i versi: una chiave nuova
+      scritta in una lingua sola fa cadere la suite (`CLAUDE.md` § Lingua).
 - [ ] **Aggiungere una lingua non finisce in `src/i18n/`.** I messaggi di
       validazione del backend passano da `lang/it/` e `lang/en/`, scelti da
       `SetLocaleFromHeader` in base a `Accept-Language` - che oggi accetta solo
