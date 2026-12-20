@@ -19,6 +19,7 @@ import { migration018 } from "@/src/db/migrations/018_exercise_photo";
 import { migration019 } from "@/src/db/migrations/019_catalog_uid";
 import { migration020 } from "@/src/db/migrations/020_taxonomies";
 import { migration021 } from "@/src/db/migrations/021_routine_position";
+import { migration022 } from "@/src/db/migrations/022_brand_norm";
 import type { Migration } from "@/src/db/migrations/types";
 import type { LocalDatabase } from "@/src/db/sqliteAdapter";
 import { logger } from "@/src/utils/logger";
@@ -48,6 +49,7 @@ export const MIGRATIONS: Migration[] = [
   migration019,
   migration020,
   migration021,
+  migration022,
 ];
 
 /**

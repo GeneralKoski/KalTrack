@@ -203,6 +203,21 @@ describe("cosa arriva dal server", () => {
   });
 
   /**
+   * Una riga scritta da una versione precedente alla 022 non porta
+   * `brand_norm`: si ricava da `brand`, o quel marchio non si troverebbe.
+   */
+  it("ricava brand_norm dal marchio invece di fidarsi del payload", async () => {
+    const base = incoming();
+    await applyChanges([
+      { ...base, payload: { ...base.payload, brand: "Rummo Più" } },
+    ]);
+
+    const found = await getFood("11111111-1111-4111-8111-111111111111");
+    expect(found?.brand_norm).toBe("rummo piu");
+    expect((await searchFoods("rummo")).map((r) => r.name)).toEqual(["Farro"]);
+  });
+
+  /**
    * La regola che protegge il lavoro fatto offline: quel che ho scritto qui
    * cinque minuti fa non viene sovrascritto da una copia di ieri.
    */

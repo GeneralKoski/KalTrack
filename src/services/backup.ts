@@ -1,6 +1,6 @@
 import { getDb } from "@/src/db/index";
 import { MIGRATIONS, runMigrations } from "@/src/db/migrations";
-import { applyTaxonomySeeds } from "@/src/db/seed";
+import { applyBrandNorms, applyTaxonomySeeds } from "@/src/db/seed";
 import { forgetRestoredMarkers } from "@/src/services/syncMarkers";
 import { useTaxonomyStore } from "@/src/stores/taxonomyStore";
 import { logger } from "@/src/utils/logger";
@@ -153,6 +153,10 @@ export async function restoreBackup(payload: BackupPayload): Promise<void> {
    * non tocca uno slug gia' presente, rinominato dal pannello compreso.
    */
   await applyTaxonomySeeds(db);
+
+  // Stesso motivo, per `foods.brand_norm`: un backup preso prima della
+  // migrazione 022 la reinserisce vuota.
+  await applyBrandNorms(db);
 
   /*
    * I segnaposto locali che un ripristino non deve portarsi dietro.

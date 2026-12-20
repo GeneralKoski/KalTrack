@@ -145,6 +145,15 @@ describe("runMigrations", () => {
     });
   });
 
+  it("022: brand_norm ha il suo indice", async () => {
+    const db = createTestDb();
+    await runMigrations(db);
+    const index = await db.getFirstAsync<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_foods_brand_norm'",
+    );
+    expect(index?.name).toBe("idx_foods_brand_norm");
+  });
+
   it("le versioni delle migrazioni sono uniche e crescenti", () => {
     const versions = MIGRATIONS.map((m) => m.version);
     expect(new Set(versions).size).toBe(versions.length);

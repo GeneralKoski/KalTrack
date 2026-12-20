@@ -8,6 +8,7 @@ export interface FoodRow {
   name: string;
   name_norm: string;
   brand: string | null;
+  brand_norm: string | null;
   source: FoodSource;
   barcode: string | null;
   off_id: string | null;

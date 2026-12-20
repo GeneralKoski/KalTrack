@@ -14,7 +14,12 @@ import {
   createExercise,
   listAvailableEquipment,
 } from "@/src/db/queries/exercises";
-import { createFood, deleteFood, searchFoods } from "@/src/db/queries/foods";
+import {
+  createFood,
+  deleteFood,
+  searchFoods,
+  searchMyFoods,
+} from "@/src/db/queries/foods";
 import { addPlanEntry, listPlanEntries } from "@/src/db/queries/mealPlan";
 import {
   listAllTaxonomy,
@@ -429,6 +434,31 @@ describe("ripristino e tassonomia", () => {
     expect(await listAllTaxonomy("equipment_types")).toEqual(
       expect.arrayContaining([expect.objectContaining({ slug: "anelli" })]),
     );
+  });
+});
+
+describe("ripristino e brand_norm", () => {
+  /**
+   * Un backup preso prima della migrazione 022 non ha la colonna: le righe
+   * rientrano con `brand_norm` a NULL e `runMigrations` non riparte, quindi
+   * senza un ricalcolo dopo il ripristino nessun marchio si troverebbe più.
+   */
+  it("un backup senza brand_norm si ritrova per marchio", async () => {
+    await createFood({
+      name: "Biscotti",
+      brand: "Mulino Bianco",
+      nutrients: EMPTY_NUTRIENTS,
+    });
+    const payload = await buildBackup();
+    payload.schemaVersion = 21;
+    for (const row of payload.tables.foods) delete row.brand_norm;
+
+    await freshDb();
+    await restoreBackup(buildBackupFixture(payload));
+
+    expect((await searchMyFoods("mulino")).map((r) => r.name)).toEqual([
+      "Biscotti",
+    ]);
   });
 });
 

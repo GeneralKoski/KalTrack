@@ -4,9 +4,20 @@ import { createTestDb } from "@/src/db/__testing__/betterSqliteAdapter";
 import { __setDbForTesting } from "@/src/db/index";
 import { runMigrations } from "@/src/db/migrations";
 import { toggleExerciseBan } from "@/src/db/queries/exercises";
-import { deleteFood, searchFoods, updateFood } from "@/src/db/queries/foods";
+import {
+  createFood,
+  deleteFood,
+  getFood,
+  searchFoods,
+  updateFood,
+} from "@/src/db/queries/foods";
 import { listAllTaxonomy, replaceTaxonomy } from "@/src/db/queries/taxonomies";
-import { applyExerciseSeeds, applySeeds, applyTaxonomySeeds } from "@/src/db/seed";
+import {
+  applyBrandNorms,
+  applyExerciseSeeds,
+  applySeeds,
+  applyTaxonomySeeds,
+} from "@/src/db/seed";
 import { toCatalogExercises, toCatalogFoods } from "@/src/db/seed/catalogExport";
 import { SEED_EXERCISES } from "@/src/db/seed/exercises";
 import { SEED_FOODS } from "@/src/db/seed/foods";
@@ -294,6 +305,43 @@ describe("applyTaxonomySeeds", () => {
       ["petto"],
     );
     expect(row?.deleted_at).not.toBeNull();
+  });
+});
+
+describe("applyBrandNorms", () => {
+  /** Lo stato di una riga scritta prima della migrazione 022. */
+  const senzaBrandNorm = async (id: string) =>
+    db.runAsync("UPDATE foods SET brand_norm = NULL WHERE id = ?", [id]);
+
+  it("ricalcola il marchio mancante e la ricerca lo ritrova", async () => {
+    const id = await createFood({
+      name: "Biscotti",
+      brand: "Mulino Bianco",
+      nutrients: EMPTY_NUTRIENTS,
+    });
+    await senzaBrandNorm(id);
+    expect(await searchFoods("mulino")).toHaveLength(0);
+
+    await applyBrandNorms(db);
+
+    expect((await getFood(id))?.brand_norm).toBe("mulino bianco");
+    expect((await searchFoods("mulino")).map((r) => r.id)).toEqual([id]);
+  });
+
+  it("non tocca updated_at, né le righe senza marchio", async () => {
+    const id = await createFood({
+      name: "Biscotti",
+      brand: "Mulino Bianco",
+      nutrients: EMPTY_NUTRIENTS,
+    });
+    const senza = await createFood({ name: "Mela", nutrients: EMPTY_NUTRIENTS });
+    await senzaBrandNorm(id);
+    const prima = (await getFood(id))?.updated_at;
+
+    await applyBrandNorms(db);
+
+    expect((await getFood(id))?.updated_at).toBe(prima);
+    expect((await getFood(senza))?.brand_norm).toBeNull();
   });
 });
 

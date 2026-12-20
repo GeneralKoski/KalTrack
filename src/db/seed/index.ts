@@ -6,7 +6,7 @@ import {
   SEED_MUSCLE_GROUPS,
 } from "@/src/db/seed/taxonomies";
 import type { LocalDatabase } from "@/src/db/sqliteAdapter";
-import { normalizeText } from "@/src/domain/text";
+import { normalizeBrand, normalizeText } from "@/src/domain/text";
 import { logger } from "@/src/utils/logger";
 
 /** Una riga di `muscle_groups`/`equipment_types`: stessa forma di `TaxonomyRow`,
@@ -165,4 +165,35 @@ export async function applyTaxonomySeeds(db: LocalDatabase): Promise<void> {
   );
   const totale = gruppi + attrezzi;
   if (totale > 0) logger.info(`[db] ${totale} slug di tassonomia seminati`);
+}
+
+/**
+ * Ricalcola `foods.brand_norm` dove non corrisponde a `brand`.
+ *
+ * La migrazione 022 aggiunge la colonna vuota, e un backup preso prima della
+ * 022 la reinserisce vuota: `runMigrations` non riparte, quindi senza questa
+ * funzione quei marchi non si troverebbero più con la ricerca. Gira a ogni
+ * avvio e dopo un ripristino, come `applyTaxonomySeeds`.
+ *
+ * `updated_at` resta fermo: è una colonna derivata, non una modifica
+ * dell'utente, e toccarlo rimanderebbe al server tutti gli alimenti.
+ */
+export async function applyBrandNorms(db: LocalDatabase): Promise<void> {
+  const rows = await db.getAllAsync<{
+    id: string;
+    brand: string | null;
+    brand_norm: string | null;
+  }>("SELECT id, brand, brand_norm FROM foods");
+  const stale = rows.filter((r) => normalizeBrand(r.brand) !== r.brand_norm);
+  if (stale.length === 0) return;
+
+  await db.withTransactionAsync(async () => {
+    for (const row of stale) {
+      await db.runAsync("UPDATE foods SET brand_norm = ? WHERE id = ?", [
+        normalizeBrand(row.brand),
+        row.id,
+      ]);
+    }
+  });
+  logger.info(`[db] ${stale.length} marchi normalizzati`);
 }

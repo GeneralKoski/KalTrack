@@ -3,6 +3,7 @@ import { apiRequest } from "@/src/api/client";
 import { alreadyLogged } from "@/src/api/errors";
 import { getDb } from "@/src/db/index";
 import { getSetting, setSetting } from "@/src/db/queries/settings";
+import { normalizeBrand } from "@/src/domain/text";
 import { useAccountStore } from "@/src/stores/accountStore";
 import { useSyncStore } from "@/src/stores/syncStore";
 import {
@@ -390,10 +391,9 @@ export async function applyChanges(changes: SyncChange[]): Promise<number> {
 
       // Solo le colonne che questa versione dello schema conosce: un campo
       // aggiunto da una versione piu' nuova non deve far fallire l'INSERT.
-      const usable = columns.filter((c) => c in change.payload);
-      const values = usable.map(
-        (c) => change.payload[c] as string | number | null,
-      );
+      const payload = withDerivedColumns(change);
+      const usable = columns.filter((c) => c in payload);
+      const values = usable.map((c) => payload[c] as string | number | null);
       const placeholders = usable.map(() => "?").join(", ");
       const updates = usable.map((c) => `${c} = excluded.${c}`).join(", ");
 
@@ -417,6 +417,23 @@ export async function applyChanges(changes: SyncChange[]): Promise<number> {
   });
 
   return applied;
+}
+
+/**
+ * Le colonne che questo telefono ricava da un'altra, ricalcolate qui invece
+ * di fidarsi del payload: una riga scritta da una versione precedente alla
+ * migrazione 022 non porta `brand_norm`, o la porta riferita a un marchio
+ * che nel frattempo è cambiato.
+ */
+function withDerivedColumns(change: SyncChange): Record<string, unknown> {
+  if (change.table !== "foods" || !("brand" in change.payload)) {
+    return change.payload;
+  }
+  const brand = change.payload.brand;
+  return {
+    ...change.payload,
+    brand_norm: normalizeBrand(typeof brand === "string" ? brand : null),
+  };
 }
 
 /**

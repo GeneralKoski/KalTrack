@@ -15,3 +15,8 @@ export function normalizeText(value: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** `normalizeText` per una colonna nullable: un marchio assente resta `NULL`. */
+export function normalizeBrand(value: string | null | undefined): string | null {
+  return value == null ? null : normalizeText(value);
+}

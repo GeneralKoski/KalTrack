@@ -107,6 +107,7 @@ const food = (over: Partial<FoodRow> = {}): FoodRow => ({
   name: "Bresaola",
   name_norm: "bresaola",
   brand: null,
+  brand_norm: null,
   source: "seed",
   barcode: null,
   off_id: null,

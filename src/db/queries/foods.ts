@@ -1,7 +1,7 @@
 import { getDb } from "@/src/db/index";
 import { newId, nowIso } from "@/src/db/ids";
 import type { Nutrients } from "@/src/domain/nutrition";
-import { normalizeText } from "@/src/domain/text";
+import { normalizeBrand, normalizeText } from "@/src/domain/text";
 import type { FoodInput, FoodRow } from "@/src/types/nutrition";
 
 const SELECT_FOOD = `
@@ -12,14 +12,14 @@ const SELECT_FOOD = `
 const ORDER = "ORDER BY is_favorite DESC, usage_count DESC, name ASC LIMIT ?";
 
 /**
- * Ricerca per sottostringa sul nome normalizzato (accenti e maiuscole ignorati)
- * o sul marchio grezzo: scrivere "milbona" deve trovare tutti i prodotti di
- * quel marchio, non solo un alimento che si chiama cosi'. `LIKE` di SQLite e'
- * gia' case-insensitive su ASCII, quindi non serve un `brand_norm` - solo gli
- * accenti nel marchio non si troverebbero, e i marchi che contano (Milbona,
- * Barilla, Coop...) sono ASCII. Le due condizioni stanno fra parentesi: senza,
- * `deleted_at IS NULL AND name_norm LIKE ? OR brand LIKE ?` per precedenza
- * ritornerebbe anche i cancellati che portano quel marchio.
+ * Ricerca per sottostringa sul nome o sul marchio normalizzati (accenti e
+ * maiuscole ignorati): scrivere "milbona" deve trovare tutti i prodotti di
+ * quel marchio, non solo un alimento che si chiama così. `brand_norm`
+ * (migrazione 022) esiste perché `LIKE` di SQLite ignora le maiuscole solo su
+ * ASCII: "nestle" su `brand` grezzo non trovava "Nestlé". Le due condizioni
+ * stanno fra parentesi: senza,
+ * `deleted_at IS NULL AND name_norm LIKE ? OR brand_norm LIKE ?` per
+ * precedenza ritornerebbe anche i cancellati che portano quel marchio.
  * Termine vuoto = tutti. Ordine: preferiti, poi più usati, poi alfabetico, così
  * gli alimenti che si mangiano davvero salgono in cima senza scorrere.
  */
@@ -34,8 +34,8 @@ export async function searchFoods(
     return db.getAllAsync<FoodRow>(`${SELECT_FOOD} ${ORDER}`, [limit]);
   }
   return db.getAllAsync<FoodRow>(
-    `${SELECT_FOOD} AND (name_norm LIKE ? OR brand LIKE ?) ${ORDER}`,
-    [`%${normalized}%`, `%${term.trim()}%`, limit],
+    `${SELECT_FOOD} AND (name_norm LIKE ? OR brand_norm LIKE ?) ${ORDER}`,
+    [`%${normalized}%`, `%${normalized}%`, limit],
   );
 }
 
@@ -60,8 +60,8 @@ export async function searchMyFoods(
     );
   }
   return db.getAllAsync<FoodRow>(
-    `${SELECT_FOOD} AND source != 'seed' AND (name_norm LIKE ? OR brand LIKE ?) ${ORDER}`,
-    [`%${normalized}%`, `%${term.trim()}%`, limit],
+    `${SELECT_FOOD} AND source != 'seed' AND (name_norm LIKE ? OR brand_norm LIKE ?) ${ORDER}`,
+    [`%${normalized}%`, `%${normalized}%`, limit],
   );
 }
 
@@ -85,16 +85,17 @@ export async function createFood(input: FoodInput): Promise<string> {
 
   await db.runAsync(
     `INSERT INTO foods (
-       id, name, name_norm, brand, source, barcode, off_id,
+       id, name, name_norm, brand, brand_norm, source, barcode, off_id,
        kcal, protein, carbs, sugars, fat, saturated_fat, fiber, salt,
        is_liquid, default_serving_g, serving_label, image_uri, catalog_uid,
        is_favorite, usage_count, is_estimated, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`,
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`,
     [
       id,
       input.name,
       normalizeText(input.name),
       input.brand ?? null,
+      normalizeBrand(input.brand),
       input.source ?? "user",
       input.barcode ?? null,
       input.offId ?? null,
@@ -142,7 +143,7 @@ export async function updateFood(id: string, input: FoodInput): Promise<void> {
    */
   await db.runAsync(
     `UPDATE foods SET
-       name = ?, name_norm = ?, brand = ?,
+       name = ?, name_norm = ?, brand = ?, brand_norm = ?,
        kcal = ?, protein = ?, carbs = ?, sugars = ?, fat = ?,
        saturated_fat = ?, fiber = ?, salt = ?,
        is_liquid = ?, default_serving_g = ?, serving_label = ?, image_uri = ?,
@@ -152,6 +153,7 @@ export async function updateFood(id: string, input: FoodInput): Promise<void> {
       input.name,
       normalizeText(input.name),
       input.brand ?? null,
+      normalizeBrand(input.brand),
       n.kcal,
       n.protein,
       n.carbs,
@@ -255,7 +257,7 @@ export async function applyCatalogFood(
   const n = fields.nutrients;
   await db.runAsync(
     `UPDATE foods SET
-       name = ?, name_norm = ?, brand = ?,
+       name = ?, name_norm = ?, brand = ?, brand_norm = ?,
        kcal = ?, protein = ?, carbs = ?, sugars = ?, fat = ?,
        saturated_fat = ?, fiber = ?, salt = ?,
        is_liquid = ?, default_serving_g = ?, serving_label = ?, image_uri = ?,
@@ -265,6 +267,7 @@ export async function applyCatalogFood(
       fields.name,
       normalizeText(fields.name),
       fields.brand,
+      normalizeBrand(fields.brand),
       n.kcal,
       n.protein,
       n.carbs,

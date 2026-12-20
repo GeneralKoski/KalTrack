@@ -189,6 +189,45 @@ describe("la ricerca trova anche il marchio", () => {
   });
 });
 
+describe("brand_norm", () => {
+  it("il marchio si trova ignorando accenti e maiuscole", async () => {
+    await createFood({
+      name: "Cioccolato al latte",
+      brand: "Nestlé",
+      nutrients: EMPTY_NUTRIENTS,
+    });
+
+    expect((await searchFoods("NESTLE")).map((r) => r.name)).toEqual([
+      "Cioccolato al latte",
+    ]);
+    expect((await searchMyFoods("nestlé")).map((r) => r.name)).toEqual([
+      "Cioccolato al latte",
+    ]);
+  });
+
+  it("createFood, updateFood e applyCatalogFood lo scrivono", async () => {
+    const id = await createFood({ ...chickenInput, brand: "Amadori" });
+    expect((await getFood(id))?.brand_norm).toBe("amadori");
+
+    await updateFood(id, { ...chickenInput, brand: "Aia Più" });
+    expect((await getFood(id))?.brand_norm).toBe("aia piu");
+
+    await updateFood(id, { ...chickenInput, brand: null });
+    expect((await getFood(id))?.brand_norm).toBeNull();
+
+    await applyCatalogFood(id, "food-pollo", {
+      name: "Petto di pollo",
+      brand: "Fileni Bio",
+      nutrients: chickenInput.nutrients,
+      isLiquid: false,
+      defaultServingG: null,
+      servingLabel: null,
+      imageUri: null,
+    });
+    expect((await getFood(id))?.brand_norm).toBe("fileni bio");
+  });
+});
+
 describe("getFoodByBarcode", () => {
   it("trova per codice a barre", async () => {
     await createFood({
