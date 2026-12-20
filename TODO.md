@@ -61,110 +61,45 @@ e' stata tolta invece di essere riusata.
 
 ---
 
-## 3. Abbonamento e funzioni AI a pagamento
+## 3. Niente rilascio pubblico
 
-**Direzione decisa, non ipotesi.** L'app verra' rilasciata al pubblico e le
-funzioni AI saranno a pagamento, con la chiave Gemini a consumo. Senza account
-l'app resta usabile - la sezione 2 non cambia, **senza account si mangia** - ma
-le funzioni AI chiedono la registrazione, con una modale che dice cosa si
-ottiene registrandosi.
+**Deciso il 20 dicembre 2026.** KalTrack resta un'app personale: niente store,
+niente abbonamento, niente funzioni AI a pagamento. Se un giorno uscirà, sarà
+come **codice open source** che ognuno compila con la propria chiave, non come
+APK distribuito.
 
-Non e' lavoro da fare adesso. Va scritto adesso perche' **una parte del codice
-di oggi vale solo finche' l'app non si distribuisce**, e chi ci lavora deve
-saperlo prima di appoggiarsi a quel presupposto.
+Questa sezione conteneva il piano del rilascio a pagamento: proxy AI sul
+backend, quota per utente, abbonamento sul server, Play Billing, prezzo, note
+legali. Tutto quel lavoro **non si fa più** (vedi § 9), e con lui cade la
+"data di scadenza" della chiave nel bundle: resta una scelta stabile, a una
+condizione sola - **un APK compilato con la propria chiave non si dà a
+nessuno**, perché la chiave si estrae in pochi minuti.
 
-### 3.1 La chiave deve uscire dal client: e' la precondizione
+L'AI resta su Gemini, sul piano gratuito: costo zero. Il token a lunga durata
+dell'abbonamento Claude (quello di `claude setup-token`) è stato valutato e
+scartato: le condizioni di Anthropic lo riservano all'uso di Claude Code e
+delle app di Anthropic, e non permettono di usarlo come motore di un'app
+propria. Claude inoltre non accetta audio, quindi la trascrizione andrebbe
+fatta comunque altrove.
 
-Oggi `EXPO_PUBLIC_GEMINI_API_KEY` sta in `.env` e quindi **dentro l'APK**.
-`CLAUDE.md` lo dichiara come scelta, e la scelta e' valida per una ragione
-sola, scritta accanto: **l'APK non si distribuisce**. Con il rilascio quella
-condizione decade, e una chiave dentro un APK pubblico si estrae in pochi
-minuti: chiunque la usa, e a consumo la usa **sul tuo conto**.
-
-**Questo e' il primo lavoro del rilascio, non l'ultimo**: e' l'unica voce che
-non si puo' rimandare a dopo la pubblicazione, perche' dopo la chiave e' gia'
-fuori.
-
-- [ ] **Spostare le chiamate AI dietro il backend.** Il server tiene la
-      chiave, verifica il diritto dell'utente e poi chiama Gemini; l'app parla
-      solo con il proprio backend. Oggi non esiste **nessuna** rotta AI in
-      `backend/routes/api.php`: l'AI non ha mai toccato il server.
-- [ ] **Una quota per utente sul proxy.** Senza, un solo account puo' bruciare
-      il budget di tutti - ed e' il proprio budget, non quello di Google.
-      `login` e `register` hanno gia' un throttle, il proxy ne vuole uno
-      pensato sul costo e non sulle richieste.
-
-**Il blocco nell'app e' un cartello, non una serratura.** Disattivare il
-microfono lato client si aggira ripacchettizzando l'APK. L'unico punto dove il
-diritto si controlla davvero e' il server, cioe' lo stesso posto dove ora deve
-stare la chiave: sono lo stesso lavoro, non due.
-
-### 3.2 Dove passa il confine fra gratis e premium
-
-Qui c'e' un incastro che vale la pena vedere: **due voci della sezione 4 - nate
-come risparmio - diventano la linea di prodotto.**
-
-| | Gratis, senza account, **anche offline** | Premium |
-|---|---|---|
-| Scrivere a mano | si' | |
-| Dettare "8000 passi", "peso 78 e mezzo" | si': trascrizione on-device (4.2) + percorso deterministico (4.3) | |
-| Capire una frase qualunque coi tredici strumenti | | si' |
-| Stima del pasto da foto | | si' |
-| Lettura dell'etichetta | | si' (o on-device, vedi 4.4) |
-| Piani, coach settimanale, alternative | | si' |
-
-Cosi' il livello gratuito **e' ancora un'app utile**, ed e' quel che fa
-registrare la gente invece di farla disinstallare: dettare i passi funziona
-sempre, senza rete e senza account, e il modello serve quando la frase e' vera
-lingua. Un gratuito che non fa niente non convince nessuno a pagare.
-
-- [ ] **Decidere il confine prima di costruire la modale.** La riga da
-      spostare e' la trascrizione: se resta su Gemini, ogni frase dettata e'
-      premium e il gratuito perde la voce.
-- [ ] **La modale al momento del tocco**, non all'avvio: chi tocca il
-      microfono ha appena mostrato di volerlo. Deve dire **cosa si ottiene**,
-      non cosa si perde, e non deve poter sbarrare il resto dell'app - vedi il
-      vincolo della sezione 2.
-
-### 3.3 Quel che manca e non e' scritto da nessuna parte
-
-- [ ] **Nessun concetto di abbonamento sul server.** In `users` non c'e'
-      niente: ne' piano, ne' scadenza, ne' prova gratuita (`grep plan|premium|
-      subscription|trial` sulle migrazioni non trova nulla). Serve almeno lo
-      stato dell'abbonamento, la data di scadenza e il consumo del periodo -
-      quest'ultimo perche' la quota del § 3.1 deve poggiare su qualcosa.
-- [ ] **Cosa succede quando l'abbonamento finisce.** E' la decisione di
-      prodotto che si scopre tardi se non la si prende prima: i dati **restano
-      del telefono** - fonte di verita', regola numero uno - quindi non si
-      perde niente e l'app continua a funzionare. Si spengono le funzioni AI e
-      basta. Va scritto prima di costruire la modale, altrimenti lo decide il
-      codice per conto suo.
-- [ ] **Nessuna fatturazione.** Su Google Play i beni digitali vanno venduti
-      con Play Billing, salvo eccezioni: **da verificare sulla policy
-      corrente** prima di scegliere fra Play Billing diretto e un intermediario
-      tipo RevenueCat. Serve anche la verifica della ricevuta **lato server**,
-      per la stessa ragione del § 3.1: un abbonamento validato dal telefono si
-      falsifica dal telefono. E' la voce piu' lunga di tutte e non e' codice
-      dell'app.
-- [ ] **Prezzo e cosa comprende.** Non e' scritto da nessuna parte, e decide la
-      riga della tabella qui sopra. Il conto del § 4 e' il punto di partenza,
-      ma **quei numeri sono contati sui prezzi di `gemini-3.6-flash`**
-      ($0,75/$3,75 per milione) e l'app usa flash-lite, che costa $0,30/$2,50 -
-      input al 40%, output al 67%. Il conto scende di circa la meta', quindi
-      **~$1-1,50 al mese di solo modello** per un utente attivo. E' una
-      derivazione dai listini, non una misura: vale il § 4.1.
-- [ ] **Le note legali che oggi non esistono.** Un'app a pagamento sullo store
-      vuole informativa privacy e termini di servizio, e questa ne manda dati
-      a un terzo (Google Gemini) di cui va detto. Nessuno dei due documenti
-      esiste nel repository.
-- [x] ~~La riga d'apertura di `CLAUDE.md` diventerebbe falsa~~ - fatto il 2
-      settembre: § Cos'e' KalTrack dichiara ora lo stato di oggi e il rilascio
-      in programma, e § AI dice che la chiave nel bundle ha una data di
-      scadenza.
+- [ ] **Decidere se togliere il cancello a pagamento rimasto nel codice.** È
+      stato costruito il 9 settembre 2026 per il rilascio: la pagina dei piani
+      (`Plans`), `useAiGate`/`useAiScreenGate` in 9 punti d'ingresso,
+      `users.ai_enabled` con l'interruttore nel pannello, e **l'AI spenta
+      senza account**. Per un uso personale con l'account acceso non dà
+      fastidio; per un'eventuale versione open source sì, perché obbliga chi
+      compila l'app ad avere anche il backend per usare l'AI.
+- [ ] **Se si va in open source**, prima di rendere pubblico il repository:
+      una licenza, un README che spieghi come compilarla con la propria
+      chiave Gemini e il proprio backend (o senza), e un controllo della
+      cronologia. Già verificato il 20 dicembre 2026: `.env`,
+      `credentials.json` e il keystore sono gitignorati e `.env` non è mai
+      stato committato. Da controllare il resto: l'indirizzo del server
+      (`kaltrack.martin-trajkovski.it`) e i riferimenti a Koski nei documenti.
 
 ---
 
-## 4. Spendere meno di AI
+## 4. Stare dentro la quota gratuita di Gemini
 
 **Attenzione: questa sezione diceva il contrario, e la correzione ne cambia la
 priorita'.** Ci stava scritto "1.500 richieste al giorno contro le ~70 di un uso
@@ -187,8 +122,9 @@ richiesta**.
 Questo sposta le priorita' dentro la sezione. Il § 4.2 (trascrizione
 on-device) e il § 4.3 (percorso deterministico) non sono piu' risparmio: sono
 **le due voci che togliono richieste dal conto**, cioe' l'unica leva che agisce
-sul limite vero. Il resto della sezione parla di costo per token, che conta dal
-§ 3 in avanti - quando si paga - e non oggi.
+sul limite vero. Il resto della sezione parla di costo per token, che conterebbe
+solo pagando a consumo: con il rilascio abbandonato (§ 3) non succede, e quelle
+voci restano qui solo per non riaprirle.
 
 Una leva in piu', che esiste perche' la quota e' **per modello**: puntare le
 tre voci di `MODELS` a modelli diversi somma i budget invece di dividerli. Oggi
@@ -363,9 +299,9 @@ pezzo del contratto che non ha ancora parlato con un server vero.
       tocco naviga alla pagina dei piani invece di eseguire l'azione
       (`useAiGate`/`useAiScreenGate`, `src/hooks/useAiGate.ts`). **E' un
       cartello, non una serratura** - la chiave Gemini sta nel bundle e l'app
-      chiama Gemini diretta, quindi si aggira ripacchettizzando l'APK - e lo
-      resta finche' le chiamate AI non passano dal backend (§ 3.1). Vedi
-      `CLAUDE.md` § AI.
+      chiama Gemini diretta, quindi si aggira ripacchettizzando l'APK. Era
+      pensato per il rilascio a pagamento, che non ci sarà: se toglierlo è
+      una decisione aperta in § 3. Vedi `CLAUDE.md` § AI.
 
 ### 5.4 Un avviso di deploy che morde una volta sola
 
@@ -678,6 +614,10 @@ dichiara e il codice non rispettava.
 ## 9. Fuori scope per scelta
 
 Non sono dimenticanze e non vanno riaperte senza una ragione nuova.
+
+- **Rilascio pubblico e funzioni AI a pagamento**, deciso il 20 dicembre
+  2026 (§ 3). Con loro: proxy AI sul backend, quota per utente, abbonamento
+  sul server, Play Billing, prezzo, informativa privacy e termini di servizio.
 
 - **Passi su iOS (HealthKit).** L'innesto e' pronto: l'interfaccia
   `HealthProvider` in `src/services/healthConnect.ts`.

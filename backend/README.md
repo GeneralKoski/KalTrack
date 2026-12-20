@@ -501,9 +501,9 @@ e' amministratore prende 403, chi non ha un account 401.
   produzione con un backup prima. La scelta test/prod di `deploy.sh` viene dal
   template e non e' configurata.
 - **Nessuna rotta AI.** L'AI non ha mai toccato il server: la chiave sta nel
-  bundle dell'app e le chiamate a Gemini partono dal telefono. Con il rilascio
-  a pagamento quella scelta decade e le chiamate devono passare da qui - e'
-  `TODO.md` § 3.1, ed e' la prima voce di quel lavoro, non l'ultima.
+  bundle dell'app e le chiamate a Gemini partono dal telefono. Il rilascio a
+  pagamento che le avrebbe portate qui è stato abbandonato il 20 dicembre 2026
+  (`TODO.md` § 3), quindi non è più un lavoro in programma.
 
 La **moderazione dei cataloghi**, che questa sezione elencava come mancante,
 esiste dal 7 settembre 2026: una voce creata a mano nasce `pending` e non

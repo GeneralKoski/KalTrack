@@ -13,11 +13,11 @@ sincronizzazione, amici) ma non serve per usare l'app, e questa parte non
 cambia mai: il telefono resta la fonte di verita' e senza rete si mangia
 comunque.
 
-**In programma: un rilascio pubblico con le funzioni AI a pagamento.** Non e'
-un'ipotesi, e ha una conseguenza che riguarda chi lavora sul codice **da subito**
-e non il giorno del rilascio: la chiave Gemini sta nel bundle, ed e' una scelta
-valida **solo** perche' l'APK non si distribuisce (vedi § AI). Il piano sta in
-`TODO.md` § 3.
+**Niente rilascio pubblico, deciso il 20 dicembre 2026.** L'app resta per uso
+personale; se un giorno uscirà, sarà come codice open source che ognuno compila
+con la propria chiave, non come app a pagamento. La chiave Gemini nel bundle è
+quindi una scelta stabile e non più una scelta a scadenza (vedi § AI e
+`TODO.md` § 3).
 
 - Design: `docs/superpowers/specs/2026-08-28-kaltrack-design.md`
 - Piano Fase 1: `docs/superpowers/plans/2026-08-28-kaltrack-fase-1-nutrizione.md`
@@ -1826,12 +1826,14 @@ supposto.
 
 La chiave sta in `.env` come `EXPO_PUBLIC_GEMINI_API_KEY`, quindi **nel bundle**:
 e' una scelta, non una dimenticanza. Cosi' l'AI e' attiva al primo avvio senza
-configurazione e a costo zero, e l'APK non si distribuisce.
+configurazione e a costo zero, e l'APK non si distribuisce. `.env` è
+gitignorato e non è mai stato committato: chi compila il codice mette la sua.
 
 **Ce n'e' una sola** (`aiKey()`). C'e' stata anche una chiave personale, messa
 dall'utente da Impostazioni e con la precedenza su quella dell'app: e' stata
-tolta il 3 settembre 2026 perche' al rilascio pubblico si paga a consumo e non
-c'e' piu' una quota da scavalcare. Con lei sono spariti `aiKeyStore`, il campo
+tolta il 3 settembre 2026 perche' al rilascio pubblico si sarebbe pagato a
+consumo e non ci sarebbe stata una quota da scavalcare. Il rilascio è stato
+abbandonato il 20 dicembre 2026, e la chiave unica resta. Con lei sono spariti `aiKeyStore`, il campo
 in Impostazioni e la pagina che lo conteneva.
 
 **Dal 9 settembre 2026 l'app legge `users.ai_enabled`, ed e' un cartello e non
@@ -1842,15 +1844,15 @@ come sempre**: senza il diritto il tocco naviga alla pagina dei piani
 (`useAiGate`/`useAiScreenGate`, `src/hooks/useAiGate.ts`) invece di eseguire
 l'azione. Senza account l'AI e' spenta - stesso cartello, stesso motivo.
 Questo NON e' un controllo di accesso: la chiave Gemini sta nel bundle e l'app
-la chiama diretta, quindi si aggira ripacchettizzando l'APK. E' UX e
-preparazione al giorno in cui le chiamate passeranno dal backend (§ La quota
-qui sotto e `TODO.md` § 3.1): quel giorno il controllo vero sara' una riga nel
-proxy, non qui.
+la chiama diretta, quindi si aggira ripacchettizzando l'APK. Era la
+preparazione a un rilascio a pagamento che non ci sarà più (§ Cos'è KalTrack):
+il cancello è rimasto nel codice, e se toglierlo è una decisione aperta in
+`TODO.md` § 3.
 
 L'ultimo valore noto di `aiEnabled` si persiste in `LOCAL_ONLY_SETTINGS`
 (`accountStore.ts`), perche' `profile` non e' persistito e offline sarebbe
 `null`: senza quel valore un utente con diritto, in palestra senza campo,
-vedrebbe negata un'AI per cui paga - il difetto esatto che la regola
+vedrebbe negata un'AI che il pannello gli ha acceso - il difetto esatto che la regola
 local-first di questo repo esiste per impedire.
 
 ### La quota, che e' il vincolo vero
@@ -1880,26 +1882,19 @@ Due conseguenze pratiche:
 
 **La cache non aiuta su questo.** Una richiesta cachata costa meno ma **conta
 come una richiesta**: il § Il prezzo del prompt dell'assistente parla di
-un'altra grandezza, e serve da quando si paga. L'unica leva sul tetto e'
+un'altra grandezza, e servirebbe solo pagando a consumo. L'unica leva sul tetto e'
 togliere richieste - `TODO.md` § 4.2 e § 4.3 - oppure separare le tre voci di
 `MODELS` su modelli diversi, che somma i budget invece di dividerli.
 
-**Quella scelta ha una data di scadenza, ed e' l'unica condizione che la
-regge.** Il rilascio pubblico con le funzioni AI a pagamento e' in programma
-(§ Cos'e' KalTrack), e una chiave dentro un APK distribuito si estrae in pochi
-minuti: a consumo, verrebbe usata sul conto di chi pubblica. Quindi **prima del
-rilascio le chiamate AI passano dal backend**, che tiene la chiave, verifica il
-diritto dell'utente e chiama Gemini. Due conseguenze per chi lavora sul codice
-oggi:
+**Il proxy non si fa.** Fino al 20 dicembre 2026 qui c'era scritto che prima
+del rilascio pubblico le chiamate AI sarebbero passate dal backend, che teneva
+la chiave e verificava il diritto: con il rilascio abbandonato quella ragione è
+caduta. Resta vera una cosa sola: **una chiave nel bundle si estrae in pochi
+minuti**, quindi un APK compilato con la propria chiave non si dà a nessuno.
 
-- **niente logica di prezzo o di diritto lato client.** Disattivare il
-  microfono nell'app e' un cartello, non una serratura: si aggira
-  ripacchettizzando l'APK. Il controllo vive dove vive la chiave, cioe' sul
-  server.
-- **una chiave sola, quella del proxy.** Non c'e' una via d'uscita lato utente
-  da mantenere: chi usa l'app usa la chiave del server.
-
-Il piano completo, con quel che manca lato server, sta in `TODO.md` § 3.
+Il token dell'abbonamento Claude (`claude setup-token`) non è un'alternativa:
+le condizioni di Anthropic lo riservano a Claude Code e alle app di Anthropic e
+non permettono di usarlo per un'app propria. E Claude non accetta audio.
 
 Non va salvata in `settings`: quella tabella si sincronizza, e la chiave
 finirebbe sul server in chiaro dentro `sync_records`. E non va nella URL: vedi
@@ -1915,9 +1910,9 @@ finirebbe sul server in chiaro dentro `sync_records`. E non va nella URL: vedi
 ### Il prezzo del prompt dell'assistente
 
 **Questa sezione e' tarata su `gemini-3.6-flash`, che non e' il modello che
-l'app usa.** Non e' un residuo da cancellare: e' il lavoro da riprendere
-quando l'AI passera' dietro il backend e si comincera' a pagare (`TODO.md`
-§ 3.1), perche' e' allora che il costo per token conta. Oggi, sul Free Tier,
+l'app usa.** Non e' un residuo da cancellare: tornerebbe utile solo
+se un giorno si passasse a una chiave a consumo, perche' e' allora che il costo
+per token conta. Oggi, sul Free Tier,
 conta il numero di richieste e non il loro prezzo - vedi § La quota.
 
 Cosa cambia su `gemini-3.5-flash-lite`: **il provider non dichiara i token

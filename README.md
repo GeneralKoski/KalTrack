@@ -39,28 +39,19 @@ npm test           # Jest
 
 ## Da fare
 
-- **Il primo avvio.** Nessun benvenuto e nessun profilo: chi apre l'app la
-  prima volta atterra su Oggi con tutto a zero. Quasi tutti i pezzi esistono
-  gia' (`TargetsScreen`, `MeasurementsScreen`, `AccountForm`, `themeStore`):
-  manca il flusso che ci accompagna.
-- **Abbonamento e funzioni AI a pagamento.** L'app verra' rilasciata al
-  pubblico con l'AI a pagamento. La prima voce non e' l'abbonamento ma la
-  **chiave**: oggi sta nel bundle, ed e' una scelta valida solo finche' l'APK
-  non si distribuisce. Prima del rilascio le chiamate AI passano dal backend.
-- **Passi su iOS (HealthKit).** L'interfaccia `HealthProvider` in
-  `src/services/healthConnect.ts` e' il punto d'innesto; su iOS i passi non
-  arrivano da soli. Rimandato di proposito.
-- **Verifica email e recupero password.** Al loro posto c'e' il reimposta
-  password dell'amministratore, in Impostazioni.
-- **Moderazione dei cataloghi condivisi.** Alimenti ed esercizi sono comuni a
-  tutti gli iscritti e ciascuno corregge solo le proprie voci: nessuno puo'
-  togliere una riga altrui scritta male.
-- **Un secondo ambiente.** Il backend e' uno solo, quindi le migrazioni
-  debuttano in produzione. La scelta test/prod che `deploy.sh` propone non e'
-  mai stata configurata.
-- **Le foto orfane sul server.** Dal 2 settembre il telefono le raccoglie da
-  solo (`collectOrphanPhotos`), ma `storage/app/private/images` cresce e non
-  scende: il lato server non c'e'.
+Niente rilascio pubblico: l'app resta personale, e se uscirà sarà come codice
+open source (deciso il 20 dicembre 2026). Le voci principali ancora aperte:
+
+- **Il cancello a pagamento rimasto nel codice** (pagina dei piani, AI spenta
+  senza account): decidere se toglierlo.
+- **Stare dentro la quota gratuita di Gemini**: trascrizione on-device e un
+  percorso senza modello per le frasi semplici.
+- **Provare il catalogo comune contro il server vero**: finora è stato
+  testato solo contro un mock.
+- **Un secondo ambiente.** Il backend è uno solo, quindi le migrazioni
+  debuttano in produzione.
+- **Passi su iOS (HealthKit).** Rimandato di proposito: l'innesto è
+  `HealthProvider` in `src/services/healthConnect.ts`.
 
 L'elenco completo, con le caselle da spuntare, sta in [`TODO.md`](TODO.md); lo
 stato del progetto in [`HANDOFF.md`](HANDOFF.md).
@@ -74,9 +65,8 @@ senza nessuna delle due l'app funziona comunque, con meno cose.
 
 La chiave finisce **nel bundle**, ed e' voluto - vedi [`CLAUDE.md`](CLAUDE.md)
 § AI. La scelta vale per una condizione sola, **che l'APK non si
-distribuisca**, e quella condizione decade con il rilascio: portare le
-chiamate AI dietro il backend e' la prima voce di quel lavoro e non l'ultima
-([`TODO.md`](TODO.md) § 3.1).
+distribuisca**: un APK compilato con la propria chiave non si dà a nessuno,
+perché la chiave si estrae in pochi minuti. `.env` è gitignorato.
 
 Il Free Tier non da' 1.500 richieste al giorno come si e' creduto fino al 2
 settembre 2026: da' un tetto **per modello** che su un `-flash` vale venti.

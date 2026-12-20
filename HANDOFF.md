@@ -546,16 +546,13 @@ quello dell'ultimo push.
    funziona senza rete e senza account, e va tenuta cosi'.
 2. **La chiave AI e' nel bundle**, e non e' una dimenticanza:
    `EXPO_PUBLIC_GEMINI_API_KEY` in `.env`, cosi' l'AI e' attiva al primo avvio
-   a costo zero e l'APK non si distribuisce. Chi vuole la propria la mette da
-   Impostazioni (`aiKeyStore`, SecureStore) e ha la precedenza. Vedi
+   a costo zero e l'APK non si distribuisce. La chiave personale da
+   Impostazioni (`aiKeyStore`) non c'è più dal 3 settembre 2026. Vedi
    `CLAUDE.md` § AI.
 
-   **E' l'unico presupposto del progetto con una scadenza nota.** Il rilascio
-   pubblico con le funzioni AI a pagamento e' in programma, e una chiave dentro
-   un APK distribuito si estrae in pochi minuti - a consumo, sul conto di chi
-   pubblica. Prima di pubblicare le chiamate AI devono passare dal backend, che
-   tiene la chiave e verifica il diritto. Non si rimanda a dopo: dopo la chiave
-   e' gia' fuori. Piano in `TODO.md` § 3.
+   Il rilascio pubblico a pagamento, che avrebbe reso obbligatorio portare le
+   chiamate AI dietro il backend, è stato abbandonato il 20 dicembre 2026:
+   l'app resta personale, al massimo open source. Vedi `TODO.md` § 3.
 3. **Non salvare mai niente di segreto in `settings`**: e' una tabella
    sincronizzata, finirebbe sul server in chiaro.
 4. **Mai `DELETE FROM` su una tabella sincronizzata.** Le cinque regole della
