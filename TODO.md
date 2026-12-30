@@ -4,20 +4,27 @@ Quel che manca, in ordine di quanto blocca il resto. `HANDOFF.md` racconta lo
 **stato** e come ci si e' arrivati; qui ci sono solo le **cose da fare**, con il
 rimando a li' dove il contesto e' lungo.
 
-Ultimo aggiornamento: 20 dicembre 2026.
+Ultimo aggiornamento: 30 dicembre 2026.
 
 ---
 
 ## 1. Bloccanti: niente di quel che segue si verifica senza questi
 
-- [ ] **La chiave Gemini del `.env` sul Mac è rifiutata.** Il 20 dicembre 2026 ogni
-      chiamata risponde 401 `API key not valid`
-      (`ACCESS_TOKEN_TYPE_UNSUPPORTED`), con la chiave in header come la manda
-      l'app. Se l'APK sul telefono è stato compilato con la stessa, lì
-      l'assistente, la stima da foto e il ripiego di etichetta e trascrizione
-      non funzionano. Si rigenera da AI Studio, si rimette in `.env` e si
-      prova da Impostazioni > Diagnostica.
-
+- [ ] **Provare la 1.2.0 sul telefono.** È il primo APK con la cascata "prima il
+      telefono, poi Gemini" (§ 4.2, § 4.3, § 4.4) e con la chiave nuova. Da
+      vedere: una frase detta all'assistente, "peso 80" e "ho fatto 5000
+      passi" senza rete, la scansione di un'etichetta (la prima può aspettare
+      il modello OCR da Play Services), una stima da foto.
+- [x] ~~**La chiave Gemini del `.env` sul Mac è rifiutata.**~~ Rifatta il 30
+      dicembre 2026 su AI Studio, in un progetto suo ("KalTrack") per non
+      dividere la quota con gli altri. Provata sull'endpoint nativo e su quello
+      OpenAI: 200 su entrambi. **L'APK installato prima della 1.2.0 ha ancora
+      la chiave vecchia.**
+- [x] ~~**Deployare il backend con la rimozione di `ai_enabled`.**~~ Fatto il 30
+      dicembre 2026 (commit `df51373`), backup
+      `kaltrack-2026-12-30-121108.sqlite.gz`. Verificato: migrazione
+      `drop_ai_enabled_from_users` applicata, `/up` e `/admin` 200, `/api/me`
+      401 senza token.
 - [x] ~~**Deployare il backend.**~~ Fatto il 2 settembre 2026.
       `ImageController` (nome dei file, controllo del tipo) e `routes/api.php`
       (throttle sul reset password), nessuna migrazione - l'entrypoint ha detto
@@ -236,17 +243,13 @@ modello.
 
 ### 4.5 Voci minori, elencate per non riaprirle ogni volta
 
-- [ ] **Misurare `MAX_SIDE_PX` a 768 invece di 1024** (`estimateFromPhoto.ts`,
-      `LABEL_MAX_SIDE_PX` in `readNutritionLabel.ts`). Gemini fattura le
-      immagini a riquadri di 768 px, quindi un lato lungo di 1024 ne paga piu'
-      di uno. **Da misurare, non da assumere**: se la stima peggiora non vale i
-      pochi centesimi, perche' una stima sbagliata costa piu' di una chiamata.
-
-      **20 dicembre 2026:** bloccata. Lo script è pronto
-      (`scripts/misura-foto.py`: quattro piatti liberi da Wikimedia Commons,
-      a 1024 e 768 px, dieci richieste), ma la
-      chiave del `.env` di questo Mac risponde 401 a ogni endpoint di Gemini
-      (`ACCESS_TOKEN_TYPE_UNSUPPORTED`): vedi § 1.
+- [x] ~~**Misurare `MAX_SIDE_PX` a 768 invece di 1024.**~~ Misurato il 30
+      dicembre 2026 con `scripts/misura-foto.py`, quattro piatti: **resta
+      1024**. I token sono identici (1.540 a entrambe le misure), quindi non
+      c'è niente da guadagnare. Sui piatti semplici le kcal coincidono (682 e
+      680); sulla colazione con sette cibi a 768 si perde il burro e l'hash
+      brown diventa "bastoncini di pesce". Le etichette
+      (`LABEL_MAX_SIDE_PX`) non sono state misurate.
 - [ ] ~~Accorciare le description dei tool~~ **da non fare.** Stanno nel
       prefisso, dove costano un decimo, e tagliarle rischia di riportare il
       totale sotto i 4.096 token facendo pagare prezzo pieno a quel che resta.

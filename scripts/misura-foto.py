@@ -12,18 +12,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 UA = {"User-Agent": "kaltrack-photo-measure/1.0"}
-QUERIES = ["spaghetti carbonara plate", "risotto plate", "full english breakfast plate", "salad plate food"]
+# Categorie e non ricerche: la ricerca di Commons risponde spesso "too busy".
+CATEGORIES = ["Spaghetti alla carbonara", "Risotto", "Full breakfast", "Caesar salad"]
 
 
-def commons_photo(query):
+def commons_photo(category):
     params = urllib.parse.urlencode({
-        "action": "query", "format": "json", "generator": "search",
-        "gsrsearch": query + " filetype:bitmap", "gsrnamespace": 6, "gsrlimit": 10,
+        "action": "query", "format": "json", "generator": "categorymembers",
+        "gcmtitle": "Category:" + category, "gcmtype": "file", "gcmlimit": 30,
         "prop": "imageinfo", "iiprop": "url|size|mime", "iiurlwidth": 1600,
     })
     data = json.load(urllib.request.urlopen(urllib.request.Request(
         "https://commons.wikimedia.org/w/api.php?" + params, headers=UA), timeout=30))
-    pages = sorted(data.get("query", {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
+    if "error" in data:
+        raise SystemExit(f"Wikimedia: {data['error'].get('info')}")
+    pages = sorted(data.get("query", {}).get("pages", {}).values(), key=lambda p: p["title"])
     for page in pages:
         info = page["imageinfo"][0]
         if info.get("mime") == "image/jpeg" and info["width"] >= 1200:
@@ -40,9 +43,11 @@ def main():
                if l.startswith("EXPO_PUBLIC_GEMINI_API_KEY="))
     work = Path(tempfile.mkdtemp())
     runs = []
-    for i, query in enumerate(QUERIES):
-        found = commons_photo(query)
+    for i, category in enumerate(CATEGORIES):
+        time.sleep(1)
+        found = commons_photo(category)
         if not found:
+            print("nessuna foto per", category)
             continue
         title, url = found
         original = work / f"{i}.jpg"

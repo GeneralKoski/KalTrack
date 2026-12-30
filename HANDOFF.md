@@ -1,4 +1,4 @@
-# Handoff - 20 dicembre 2026
+# Handoff - 30 dicembre 2026
 
 Punto della situazione per riprendere lo sviluppo da una sessione nuova. Le
 sezioni datate piu' in basso sono il registro di quel che e' stato chiuso, in
@@ -39,9 +39,9 @@ nuova, e lo scanner in particolare non si puo' verificare altrove.
 | Lint | 0 errori, 11 warning - **10 sono in `components/ui/`, generati dal CLI di gluestack**, e uno e' un falso positivo su axios. Nel codice nostro non ce n'e' piu' nessuno |
 | expo-doctor | 18 su 20. Uno e' `react-native-web` mancante, rosso di proposito (§ Architettura in `CLAUDE.md`); l'altro sono 17 pacchetti fuori versione |
 | Ramo | `main`. Si committa sempre qui, mai su un ramo a parte |
-| Server | `kaltrack.martin-trajkovski.it`, 17 migrazioni applicate, **allineato al codice** (deploy del 2 settembre) |
+| Server | `kaltrack.martin-trajkovski.it`, **allineato al codice** (deploy del 30 dicembre 2026, migrazione `drop_ai_enabled_from_users` compresa) |
 | Schema locale | 15 migrazioni (la 015 aggiunge `ai_calls.cached_tokens`) |
-| APK | `kaltrack-1.0.3.apk` sul telefono, **anteriore alle correzioni del 2 settembre**. `./scripts/build-apk.sh 1.0.4` per il prossimo |
+| APK | `1.2.0`, compilato il 30 dicembre 2026 con la chiave Gemini nuova, **da provare sul telefono** (`TODO.md` § 1) |
 
 ## Cosa gira dove
 
